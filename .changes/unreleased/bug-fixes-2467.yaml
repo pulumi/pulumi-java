@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: Escape Java keywords in property getters in generated programs, so a property such as `default` is read with `default_()`
+time: 2026-11-30T21:52:44.000000+00:00
+custom:
+  PR: "2467"

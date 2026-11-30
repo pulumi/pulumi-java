@@ -986,7 +986,8 @@ func (g *generator) genRelativeTraversal(w io.Writer, traversal hcl.Traversal,
 			if isMapLikeType(sourceType) {
 				g.Fgenf(w, ".get(\"%s\")", key.AsString())
 			} else {
-				g.Fgenf(w, ".%s()", key.AsString())
+				// Match the getter names the SDK generator emits, which escape Java keywords (default -> default_).
+				g.Fgenf(w, ".%s()", names.Ident(key.AsString()).AsProperty().Getter())
 			}
 		case cty.Number:
 			idx, _ := key.AsBigFloat().Int64()

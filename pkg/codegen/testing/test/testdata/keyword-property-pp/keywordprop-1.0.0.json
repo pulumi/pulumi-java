@@ -1,0 +1,30 @@
+{
+  "name": "keywordprop",
+  "version": "1.0.0",
+  "resources": {
+    "keywordprop:index:Cluster": {
+      "properties": {
+        "kubeconfigs": {
+          "$ref": "#/types/keywordprop:index:Kubeconfigs"
+        }
+      },
+      "required": [
+        "kubeconfigs"
+      ],
+      "type": "object"
+    }
+  },
+  "types": {
+    "keywordprop:index:Kubeconfigs": {
+      "properties": {
+        "default": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "default"
+      ],
+      "type": "object"
+    }
+  }
+}
