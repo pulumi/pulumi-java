@@ -131,6 +131,9 @@ func (mod *modContext) docRefResolver(selfRef schema.DocRef) schema.PulumiRefRes
 		return packageName(mod.packages, refPkg.Name()) + "." + name
 	}
 	return func(ref schema.DocRef) (string, bool) {
+		if ref.Type == nil && ref.Function == nil {
+			return "", false
+		}
 		var base string
 		switch ref.Kind {
 		case schema.DocRefKindResource, schema.DocRefKindResourceProperty:
@@ -206,8 +209,8 @@ func (mod *modContext) interpretRefs(comment string) string {
 	if comment == "" {
 		return comment
 	}
-	resolved, err := mod.pkg.InterpretPulumiRefs(comment, mod.docRefResolver(schema.DocRef{}))
-	if err != nil {
+	resolved, diags := mod.pkg.InterpretPulumiRefsWithDiagnostics(comment, mod.docRefResolver(schema.DocRef{}))
+	if len(diags) > 0 {
 		return comment
 	}
 	return resolved
