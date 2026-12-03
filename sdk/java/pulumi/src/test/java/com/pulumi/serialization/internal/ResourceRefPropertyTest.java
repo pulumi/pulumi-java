@@ -1,13 +1,16 @@
 package com.pulumi.serialization.internal;
 
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import com.google.protobuf.Struct;
 import com.google.protobuf.Value;
 import com.pulumi.Context;
+import com.pulumi.Log;
 import com.pulumi.core.Output;
 import com.pulumi.core.TypeShape;
 import com.pulumi.core.annotations.ResourceType;
 import com.pulumi.core.internal.Constants;
+import com.pulumi.deployment.internal.EngineLogger;
 import com.pulumi.resources.ComponentResource;
 import com.pulumi.resources.ComponentResourceOptions;
 import com.pulumi.resources.CustomResource;
@@ -67,6 +70,31 @@ class ResourceRefPropertyTest {
         var id = extractOutputData(res.id()).getValueOrDefault("");
 
         var v = serializeToValueAsync(res).join();
+
+        assertThat(v).isEqualTo(createCustomResourceReference(urn, id));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void testSerializeCustomResourceWithOutputValues(boolean isPreview) {
+        var test = PulumiTestInternal.builder()
+                .options(TestOptions.builder().preview(isPreview).build())
+                .mocks(new MyMocks(isPreview))
+                .build();
+
+        var result = test.runTestAsync(ResourceRefPropertyTest::myStack).join()
+                .throwOnError();
+        var res = result.resources().stream()
+                .filter(r -> r instanceof MyCustomResource)
+                .map(r -> (MyCustomResource) r)
+                .findFirst()
+                .orElse(null);
+        assertThat(res).isNotNull();
+
+        var urn = extractValue(res.urn());
+        var id = extractOutputData(res.id()).getValueOrDefault("");
+
+        var v = serializeWithOutputValuesAsync(res).join();
 
         assertThat(v).isEqualTo(createCustomResourceReference(urn, id));
     }
@@ -140,6 +168,29 @@ class ResourceRefPropertyTest {
 
         var urn = extractValue(res.urn());
         var v = serializeToValueAsync(res).join();
+
+        assertThat(v).isEqualTo(createComponentResourceReference(urn));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void testSerializeComponentResourceWithOutputValues(boolean isPreview) {
+        var test = PulumiTestInternal.builder()
+                .options(TestOptions.builder().preview(isPreview).build())
+                .mocks(new MyMocks(isPreview))
+                .build();
+
+        var result = test.runTestAsync(ResourceRefPropertyTest::myStack).join()
+                .throwOnError();
+        var res = result.resources().stream()
+                .filter(r -> r instanceof MyComponentResource)
+                .map(r -> (MyComponentResource) r)
+                .findFirst()
+                .orElse(null);
+        assertThat(res).isNotNull();
+
+        var urn = extractValue(res.urn());
+        var v = serializeWithOutputValuesAsync(res).join();
 
         assertThat(v).isEqualTo(createComponentResourceReference(urn));
     }
@@ -316,6 +367,16 @@ class ResourceRefPropertyTest {
                     throw new IllegalArgumentException(String.format("Unknown resource '%s'", args.type));
             }
         }
+    }
+
+    /**
+     * Serializes like the input of a remote component: every resource resolves to a dependency URN.
+     */
+    private static CompletableFuture<Value> serializeWithOutputValuesAsync(Object value) {
+        var serializer = new Serializer(new Log(EngineLogger.ignore()),
+                resources -> CompletableFuture.completedFuture(ImmutableSet.of("urn:dependency")));
+        return serializer.serializeAsync("ResourceRefPropertyTest", value, true)
+                .thenApply(Serializer::createValue);
     }
 
     private static Value createCustomResourceReference(String urn, String id) {
