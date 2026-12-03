@@ -166,9 +166,13 @@ func (g *generator) genApply(w io.Writer, expr *model.FunctionCallExpression) {
 	// Extract the list of outputs and the continuation expression from the `__apply` arguments.
 	applyArgs, then := pcl.ParseApplyCall(expr)
 
+	method := "applyValue"
+	if traversesResource(then.Body) {
+		method = "apply"
+	}
+
 	if len(applyArgs) == 1 {
-		// If we only have a single output, just generate a normal `.applyValue`
-		g.Fgenf(w, "%.v.applyValue(%.v)", applyArgs[0], then)
+		g.Fgenf(w, "%.v.%s(%.v)", applyArgs[0], method, then)
 	} else {
 		// Otherwise, generate a call to `Output.tuple(...)`.
 		g.Fgen(w, "Output.tuple(")
@@ -179,8 +183,28 @@ func (g *generator) genApply(w io.Writer, expr *model.FunctionCallExpression) {
 			g.Fgenf(w, "%.v", o)
 		}
 
-		g.Fgenf(w, ").applyValue(%.v)", then)
+		g.Fgenf(w, ").%s(%.v)", method, then)
 	}
+}
+
+// traversesResource reports whether expr reads a property of a resource. The Java getters of a resource return
+// outputs, so an apply that returns such a property must flatten its result. PCL does not show this in the type of
+// expr, because pcl.RewriteApplies resolves the outputs of every traversal part.
+func traversesResource(expr model.Expression) bool {
+	traversal, ok := expr.(*model.ScopeTraversalExpression)
+	if !ok {
+		return false
+	}
+	for _, part := range traversal.Parts[:len(traversal.Parts)-1] {
+		if obj, ok := model.GetTraversableType(part).(*model.ObjectType); ok {
+			for _, a := range obj.Annotations {
+				if _, ok := a.(*schema.ResourceType); ok {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func (g *generator) genRange(w io.Writer, call *model.FunctionCallExpression, entries bool) {
