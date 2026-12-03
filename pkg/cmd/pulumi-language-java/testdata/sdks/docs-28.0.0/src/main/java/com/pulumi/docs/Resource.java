@@ -16,7 +16,7 @@ import java.util.Optional;
 import javax.annotation.Nullable;
 
 /**
- * Resource is a basic resource configured by Provider using Provider.someConfig. See also the external enum.Provider. Use fun to set ResourceArgs.in using FunResult.out.
+ * Resource is a basic resource configured by Provider using Provider.someConfig. See also the external enum.Provider. Use fun to set ResourceArgs.in using FunResult.out. Pass MultiWordArgs.in to multiWord to read MultiWordResult.out.
  * 
  */
 @ResourceType(type="docs:index:Resource")

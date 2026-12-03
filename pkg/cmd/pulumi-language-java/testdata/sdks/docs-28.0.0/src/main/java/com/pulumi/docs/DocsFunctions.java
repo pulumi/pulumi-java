@@ -11,7 +11,10 @@ import com.pulumi.deployment.InvokeOutputOptions;
 import com.pulumi.docs.Utilities;
 import com.pulumi.docs.inputs.FunArgs;
 import com.pulumi.docs.inputs.FunPlainArgs;
+import com.pulumi.docs.inputs.MultiWordArgs;
+import com.pulumi.docs.inputs.MultiWordPlainArgs;
 import com.pulumi.docs.outputs.FunResult;
+import com.pulumi.docs.outputs.MultiWordResult;
 import java.util.concurrent.CompletableFuture;
 
 public final class DocsFunctions {
@@ -49,5 +52,40 @@ public final class DocsFunctions {
      */
     public static CompletableFuture<FunResult> funPlain(FunPlainArgs args, InvokeOptions options) {
         return Deployment.getInstance().invokeAsync("docs:index:fun", TypeShape.of(FunResult.class), args, Utilities.withVersion(options));
+    }
+    /**
+     * multiWord has a name with more than one word.
+     * 
+     */
+    public static Output<MultiWordResult> multiWord(MultiWordArgs args) {
+        return multiWord(args, InvokeOptions.Empty);
+    }
+    /**
+     * multiWord has a name with more than one word.
+     * 
+     */
+    public static CompletableFuture<MultiWordResult> multiWordPlain(MultiWordPlainArgs args) {
+        return multiWordPlain(args, InvokeOptions.Empty);
+    }
+    /**
+     * multiWord has a name with more than one word.
+     * 
+     */
+    public static Output<MultiWordResult> multiWord(MultiWordArgs args, InvokeOptions options) {
+        return Deployment.getInstance().invoke("docs:index:multiWord", TypeShape.of(MultiWordResult.class), args, Utilities.withVersion(options));
+    }
+    /**
+     * multiWord has a name with more than one word.
+     * 
+     */
+    public static Output<MultiWordResult> multiWord(MultiWordArgs args, InvokeOutputOptions options) {
+        return Deployment.getInstance().invoke("docs:index:multiWord", TypeShape.of(MultiWordResult.class), args, Utilities.withVersion(options));
+    }
+    /**
+     * multiWord has a name with more than one word.
+     * 
+     */
+    public static CompletableFuture<MultiWordResult> multiWordPlain(MultiWordPlainArgs args, InvokeOptions options) {
+        return Deployment.getInstance().invokeAsync("docs:index:multiWord", TypeShape.of(MultiWordResult.class), args, Utilities.withVersion(options));
     }
 }

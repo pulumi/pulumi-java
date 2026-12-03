@@ -312,6 +312,11 @@ var expectedFailures = map[string]string{
 	"l2-resource-exists":     "resourceExists intrinsic not implemented in programgen, outputs are literal \"TODO: call resourceExists\" strings (added in 3.273)",                           //nolint:lll
 
 	"l2-resource-ref-in-object-type": "missing objectref SDK snapshot under testdata/sdks/objectref-62.0.0, codegen for the new objectref schema has not been generated yet (added in 3.275)", //nolint:lll
+
+	"l2-failed-create-component-shutdown": "SDK fails with \"resource monitor shut down while waiting for construct to complete\" after a component fails to create (added in 3.279)",    //nolint:lll
+	"l2-resource-array-or-any-object":     "compilation error: programgen passes list elements as varargs to a builder method that takes Either<List<ItemArgs>,Object> (added in 3.279)", //nolint:lll
+	"l2-resource-array-or-any-primitive":  "compilation error: programgen passes list elements as varargs to a builder method that takes Either<List<String>,Object> (added in 3.279)",   //nolint:lll
+	"provider-nested-construct-failure":   "language component providers not implemented: provider nested-failure needs a language providers directory (added in 3.279)",                 //nolint:lll
 }
 
 // runTestingHost boots up a new instance of the language conformance test runner, `pulumi-test-language`, as well as a
