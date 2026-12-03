@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: Fix compilation of programs that read a property of a resource reference
+time: 2026-12-03T13:40:19.000000000Z
+custom:
+    PR: "2471"
