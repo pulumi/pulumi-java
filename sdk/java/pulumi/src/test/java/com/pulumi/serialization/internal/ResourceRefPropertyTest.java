@@ -72,31 +72,7 @@ class ResourceRefPropertyTest {
         var v = serializeToValueAsync(res).join();
 
         assertThat(v).isEqualTo(createCustomResourceReference(urn, id));
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void testSerializeCustomResourceWithOutputValues(boolean isPreview) {
-        var test = PulumiTestInternal.builder()
-                .options(TestOptions.builder().preview(isPreview).build())
-                .mocks(new MyMocks(isPreview))
-                .build();
-
-        var result = test.runTestAsync(ResourceRefPropertyTest::myStack).join()
-                .throwOnError();
-        var res = result.resources().stream()
-                .filter(r -> r instanceof MyCustomResource)
-                .map(r -> (MyCustomResource) r)
-                .findFirst()
-                .orElse(null);
-        assertThat(res).isNotNull();
-
-        var urn = extractValue(res.urn());
-        var id = extractOutputData(res.id()).getValueOrDefault("");
-
-        var v = serializeWithOutputValuesAsync(res).join();
-
-        assertThat(v).isEqualTo(createCustomResourceReference(urn, id));
+        assertThat(serializeWithOutputValuesAsync(res).join()).isEqualTo(createCustomResourceReference(urn, id));
     }
 
     @ParameterizedTest
@@ -170,29 +146,7 @@ class ResourceRefPropertyTest {
         var v = serializeToValueAsync(res).join();
 
         assertThat(v).isEqualTo(createComponentResourceReference(urn));
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void testSerializeComponentResourceWithOutputValues(boolean isPreview) {
-        var test = PulumiTestInternal.builder()
-                .options(TestOptions.builder().preview(isPreview).build())
-                .mocks(new MyMocks(isPreview))
-                .build();
-
-        var result = test.runTestAsync(ResourceRefPropertyTest::myStack).join()
-                .throwOnError();
-        var res = result.resources().stream()
-                .filter(r -> r instanceof MyComponentResource)
-                .map(r -> (MyComponentResource) r)
-                .findFirst()
-                .orElse(null);
-        assertThat(res).isNotNull();
-
-        var urn = extractValue(res.urn());
-        var v = serializeWithOutputValuesAsync(res).join();
-
-        assertThat(v).isEqualTo(createComponentResourceReference(urn));
+        assertThat(serializeWithOutputValuesAsync(res).join()).isEqualTo(createComponentResourceReference(urn));
     }
 
     @ParameterizedTest
