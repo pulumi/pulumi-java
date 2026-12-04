@@ -3,7 +3,51 @@
 
 package com.pulumi.component;
 
-
+import com.pulumi.component.Utilities;
+import com.pulumi.component.inputs.IdentityArgs;
+import com.pulumi.component.inputs.IdentityPlainArgs;
+import com.pulumi.component.outputs.IdentityResult;
+import com.pulumi.core.Output;
+import com.pulumi.core.TypeShape;
+import com.pulumi.deployment.Deployment;
+import com.pulumi.deployment.InvokeOptions;
+import com.pulumi.deployment.InvokeOutputOptions;
+import java.util.concurrent.CompletableFuture;
 
 public final class ComponentFunctions {
+    /**
+     * Returns its input unchanged.
+     * 
+     */
+    public static Output<IdentityResult> identity(IdentityArgs args) {
+        return identity(args, InvokeOptions.Empty);
+    }
+    /**
+     * Returns its input unchanged.
+     * 
+     */
+    public static CompletableFuture<IdentityResult> identityPlain(IdentityPlainArgs args) {
+        return identityPlain(args, InvokeOptions.Empty);
+    }
+    /**
+     * Returns its input unchanged.
+     * 
+     */
+    public static Output<IdentityResult> identity(IdentityArgs args, InvokeOptions options) {
+        return Deployment.getInstance().invoke("component:index:identity", TypeShape.of(IdentityResult.class), args, Utilities.withVersion(options));
+    }
+    /**
+     * Returns its input unchanged.
+     * 
+     */
+    public static Output<IdentityResult> identity(IdentityArgs args, InvokeOutputOptions options) {
+        return Deployment.getInstance().invoke("component:index:identity", TypeShape.of(IdentityResult.class), args, Utilities.withVersion(options));
+    }
+    /**
+     * Returns its input unchanged.
+     * 
+     */
+    public static CompletableFuture<IdentityResult> identityPlain(IdentityPlainArgs args, InvokeOptions options) {
+        return Deployment.getInstance().invokeAsync("component:index:identity", TypeShape.of(IdentityResult.class), args, Utilities.withVersion(options));
+    }
 }

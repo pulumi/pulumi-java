@@ -130,6 +130,15 @@ public class Serializer {
      * No other result type are allowed to be returned.
      */
     public CompletableFuture</* @Nullable */ Object> serializeAsync(String ctx, @Nullable Object prop, boolean keepResources) {
+        return serializeAsync(ctx, prop, keepResources, true);
+    }
+
+    /**
+     * @param keepOutputValues if false, never keep an {@link Output} as an output value. The engine requires the
+     *                         {@code id} and {@code urn} of a resource reference to be plain strings.
+     */
+    private CompletableFuture</* @Nullable */ Object> serializeAsync(
+            String ctx, @Nullable Object prop, boolean keepResources, boolean keepOutputValues) {
         requireNonNull(ctx);
 
         // IMPORTANT:
@@ -207,7 +216,7 @@ public class Serializer {
                                 : CompletableFuture.completedFuture((Object) Constants.UnknownValue);
                         // A known, non-secret output without dependencies is equivalent to its plain value.
                         var resources = data.getResources();
-                        if (this.outputValueDependencyUrns != null && (!isKnown || isSecret || !resources.isEmpty())) {
+                        if (keepOutputValues && this.outputValueDependencyUrns != null && (!isKnown || isSecret || !resources.isEmpty())) {
                             return value.thenCompose(
                                     /* @Nullable */ v -> this.outputValueDependencyUrns.apply(resources).thenApply(
                                             urns -> createOutputValue(isKnown, v, isSecret, urns)
@@ -236,11 +245,11 @@ public class Serializer {
 
             this.dependentResources.add(customResource);
 
-            return serializeAsync(String.format("%s.id", ctx), customResource.id(), keepResources).thenCompose(
+            return serializeAsync(String.format("%s.id", ctx), customResource.id(), keepResources, false).thenCompose(
                     /* @Nullable */ id -> {
                         if (keepResources) {
                             //noinspection ConstantConditions
-                            return serializeAsync(String.format("%s.urn", ctx), customResource.urn(), keepResources).thenApply(
+                            return serializeAsync(String.format("%s.urn", ctx), customResource.urn(), keepResources, false).thenApply(
                                     /* @Nullable */ urn -> {
                                         var result = new HashMap<String, /* @Nullable */ Object>();
                                         result.put(Constants.SpecialSigKey, Constants.SpecialResourceSig);
@@ -276,7 +285,7 @@ public class Serializer {
             // deadlocks.
             log.excessive(String.format("Serialize property[%s]: Encountered ComponentResource", ctx));
 
-            return serializeAsync(String.format("%s.urn", ctx), componentResource.urn(), keepResources).thenApply(
+            return serializeAsync(String.format("%s.urn", ctx), componentResource.urn(), keepResources, false).thenApply(
                     /* @Nullable */ urn -> {
                         if (keepResources) {
                             var result = new HashMap<String, /* @Nullable */ Object>();
