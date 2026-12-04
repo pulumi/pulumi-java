@@ -3,4 +3,4 @@ kind: bug-fixes
 body: Fix the generated Gradle `groupId` having a trailing dot (`com.pulumi.`) for SDKs whose base package is derived from the schema namespace, such as SDKs generated for Git-sourced components
 time: 2026-12-01T10:00:00.000000+00:00
 custom:
-  PR: "2475"
+  PR: "2477"
