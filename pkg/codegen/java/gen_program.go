@@ -1602,13 +1602,11 @@ func (g *generator) genConfigVariable(w io.Writer, configVariable *pcl.ConfigVar
 	}
 
 	if configVariable.DefaultValue != nil {
-		g.Fgenf(w, "final var %s = config.get%s%s(", name, secret, typeSuffix)
-		g.genStringLiteral(w, logicalName)
-		g.Fgenf(w, "%s).orElse(%v);", extraArg, configVariable.DefaultValue)
+		g.Fgenf(w, "final var %s = config.get%s%s(%s%s).orElse(%v);",
+			name, secret, typeSuffix, escapedJavaString(logicalName), extraArg, configVariable.DefaultValue)
 	} else {
-		g.Fgenf(w, "final var %s = config.require%s%s(", name, secret, typeSuffix)
-		g.genStringLiteral(w, logicalName)
-		g.Fgenf(w, "%s);", extraArg)
+		g.Fgenf(w, "final var %s = config.require%s%s(%s%s);",
+			name, secret, typeSuffix, escapedJavaString(logicalName), extraArg)
 	}
 	g.genNewline(w)
 }
@@ -1677,9 +1675,7 @@ func (g *generator) genOutputAssignment(w io.Writer, outputVariable *pcl.OutputV
 		targetType = model.NewOutputType(targetType)
 	}
 	rewrittenOutVar := g.lowerExpression(outputVariable.Value, targetType)
-	g.Fgen(w, "ctx.export(")
-	g.genStringLiteral(w, outputVariable.Name())
-	g.Fgenf(w, ", %v);", rewrittenOutVar)
+	g.Fgenf(w, "ctx.export(%s, %v);", escapedJavaString(outputVariable.Name()), rewrittenOutVar)
 	g.genNewline(w)
 }
 

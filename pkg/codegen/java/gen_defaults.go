@@ -9,7 +9,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"strings"
 
 	"github.com/pulumi/pulumi/pkg/v3/codegen"
 
@@ -67,8 +66,8 @@ func (dg *defaultsGen) builderExpr(
 	config string,
 	arg string,
 ) (string, error) {
-	if code, ok, err := dg.builderExprSpecialCase(prop, targetType, config, arg); err != nil || ok {
-		return code, err
+	if code, ok := dg.builderExprSpecialCase(prop, targetType, config, arg); ok {
+		return code, nil
 	}
 
 	isOutput, t0 := targetType.UnOutput()
@@ -138,25 +137,22 @@ func (dg *defaultsGen) builderExprSpecialCase(
 	_ TypeShape,
 	_ string,
 	arg string,
-) (string, bool, error) {
+) (string, bool) {
 	// No defaults, no null check, already have an argument of wanted type, simply pass it on.
 	if !prop.IsRequired() && arg != "" && prop.DefaultValue == nil && prop.ConstValue == nil {
-		return arg, true, nil
+		return arg, true
 	}
 
 	// Required prop without defaults, all we need to do is a null check with a good exception.
 	if prop.IsRequired() && arg != "" && prop.DefaultValue == nil && prop.ConstValue == nil {
-		var buf bytes.Buffer
-		fmt.Fprintf(&buf, "%s.requireNonNull(%s, ", dg.ctx.ref(names.Objects), arg)
 		msg := fmt.Sprintf("expected parameter '%s' to be non-null", prop.Name)
-		if err := escapeString(&buf, msg); err != nil {
-			return "", false, err
-		}
-		fmt.Fprintf(&buf, ")")
-		return buf.String(), true, nil
+		return fmt.Sprintf("%s.requireNonNull(%s, %s)",
+			dg.ctx.ref(names.Objects),
+			arg,
+			dg.quoteJavaStringLiteral(msg)), true
 	}
 
-	return "", false, nil
+	return "", false
 }
 
 // Helper for simple types - not Optional, Either, or Output.
@@ -170,30 +166,27 @@ func (dg *defaultsGen) builderExprWithSimpleType(
 	var buf bytes.Buffer
 
 	fmt.Fprint(&buf, dg.ctx.ref(names.Codegen))
-	var propLiteral strings.Builder
-	if err := escapeString(&propLiteral, prop.Name); err != nil {
-		return "", err
-	}
+	propLiteral := dg.quoteJavaStringLiteral(prop.Name)
 
 	isObject := false
 	if targetType.Type.Equal(names.Boolean) {
-		fmt.Fprintf(&buf, ".booleanProp(%s)", propLiteral.String())
+		fmt.Fprintf(&buf, ".booleanProp(%s)", propLiteral)
 	} else if targetType.Type.Equal(names.Integer) {
-		fmt.Fprintf(&buf, ".integerProp(%s)", propLiteral.String())
+		fmt.Fprintf(&buf, ".integerProp(%s)", propLiteral)
 	} else if targetType.Type.Equal(names.String) {
-		fmt.Fprintf(&buf, ".stringProp(%s)", propLiteral.String())
+		fmt.Fprintf(&buf, ".stringProp(%s)", propLiteral)
 	} else if targetType.Type.Equal(names.Double) {
-		fmt.Fprintf(&buf, ".doubleProp(%s)", propLiteral.String())
+		fmt.Fprintf(&buf, ".doubleProp(%s)", propLiteral)
 	} else {
 		// Need to know TypeShape to deserialize at runtime
 		isObject = true
 		if len(targetType.Parameters) == 0 {
 			fmt.Fprintf(&buf, ".objectProp(%s, %s.class)",
-				propLiteral.String(),
+				propLiteral,
 				dg.ctx.ref(targetType.Type))
 		} else {
 			fmt.Fprintf(&buf, ".objectProp(%s, %s)",
-				propLiteral.String(),
+				propLiteral,
 				targetType.StringJavaTypeShape(dg.ctx.imports))
 		}
 	}
@@ -234,9 +227,7 @@ func (dg *defaultsGen) builderExprWithSimpleType(
 			if i != 0 {
 				fmt.Fprintf(&buf, ", ")
 			}
-			if err := escapeString(&buf, envVarName); err != nil {
-				return "", err
-			}
+			fmt.Fprintf(&buf, "%s", dg.quoteJavaStringLiteral(envVarName))
 		}
 		fmt.Fprintf(&buf, ")")
 	}
@@ -255,11 +246,8 @@ func (dg *defaultsGen) builderExprWithSimpleType(
 			if err != nil {
 				return "", err
 			}
-			fmt.Fprintf(&buf, ".defJson(")
-			if err := escapeString(&buf, string(encoded)); err != nil {
-				return "", err
-			}
-			fmt.Fprintf(&buf, ")")
+			j := dg.quoteJavaStringLiteral(string(encoded))
+			fmt.Fprintf(&buf, ".defJson(%s)", j)
 		} else {
 			primCode, primType, err := primitiveValue(dv.Value)
 			if err != nil {
@@ -319,4 +307,12 @@ func (dg *defaultsGen) enumReference(
 	return "", fmt.Errorf("Bad default value for enum %s: %v",
 		enumFQN.String(),
 		dv.Value)
+}
+
+func (dg *defaultsGen) quoteJavaStringLiteral(s string) string {
+	v, _, err := primitiveValue(s)
+	if err != nil {
+		panic(err)
+	}
+	return v
 }

@@ -1037,11 +1037,7 @@ func primitiveValue(value interface{}) (string, *TypeShape, error) {
 	case reflect.Float32, reflect.Float64:
 		return strconv.FormatFloat(v.Float(), 'e', -1, 64), &TypeShape{Type: names.Double}, nil
 	case reflect.String:
-		var b strings.Builder
-		if err := escapeString(&b, v.String()); err != nil {
-			return "", nil, err
-		}
-		return b.String(), &TypeShape{Type: names.String}, nil
+		return escapedJavaString(v.String()).String(), &TypeShape{Type: names.String}, nil
 	default:
 		return "", nil, fmt.Errorf("unsupported default value of type %T", value)
 	}
@@ -1054,47 +1050,6 @@ func genAlias(ctx *classFileContext, alias *schema.Alias) {
 	fprintf(w, ".type(\"%v\")", alias.Type)
 	fprintf(w, ".build()")
 	fprintf(w, ")")
-}
-
-// genPackageReferenceUtilities generates the getPackageRef method of a parameterized package's
-// Utilities class.
-func genPackageReferenceUtilities(
-	baseName, baseVersion, downloadURL, name string, parameter []byte, extension bool,
-) (string, error) {
-	var b strings.Builder
-	arg := func(comment, value string) error {
-		fprintf(&b, "\t\t\t// %s\n\t\t\t", comment)
-		if err := escapeString(&b, value); err != nil {
-			return err
-		}
-		fprintf(&b, ",\n")
-		return nil
-	}
-
-	fprintf(&b, "\n\n\tpublic static CompletableFuture<java.lang.String> getPackageRef() {\n")
-	fprintf(&b, "\t\treturn Deployment.getInstance().registerPackage(\n")
-	if err := arg("Base provider name", baseName); err != nil {
-		return "", err
-	}
-	if err := arg("Base provider version", baseVersion); err != nil {
-		return "", err
-	}
-	if err := arg("Base provider download URL", downloadURL); err != nil {
-		return "", err
-	}
-	if err := arg("Package name", name); err != nil {
-		return "", err
-	}
-	fprintf(&b, "\t\t\t// Package version\n\t\t\tgetVersion(),\n")
-	fprintf(&b, "\t\t\t// Parameter\n\t\t\t")
-	if err := escapeString(&b, base64.StdEncoding.EncodeToString(parameter)); err != nil {
-		return "", err
-	}
-	if extension {
-		fprintf(&b, ",\n\t\t\t// Extension parameterization\n\t\t\ttrue")
-	}
-	fprintf(&b, "\n\t\t);\n\t}\n")
-	return b.String(), nil
 }
 
 func (mod *modContext) genResource(ctx *classFileContext, r *schema.Resource, argsFQN, stateFQN names.FQN) error {
@@ -1325,11 +1280,7 @@ func (mod *modContext) genResource(ctx *classFileContext, r *schema.Resource, ar
 	fprintf(w, "        var defaultOptions = %s.builder()\n", optionsType)
 	fprintf(w, "            .version(%s.getVersion())\n", mod.utilitiesRef(ctx))
 	if url := pkg.PluginDownloadURL; url != "" {
-		fprintf(w, "            .pluginDownloadURL(")
-		if err := escapeString(w, url); err != nil {
-			return err
-		}
-		fprintf(w, ")\n")
+		fprintf(w, "            .pluginDownloadURL(%s)\n", escapedJavaString(url))
 	}
 
 	if len(r.Aliases) > 0 {
@@ -1350,9 +1301,7 @@ func (mod *modContext) genResource(ctx *classFileContext, r *schema.Resource, ar
 		fprintf(w, "            .additionalSecretOutputs(%s.of(\n", ctx.ref(names.List))
 		for i, sp := range secretProps {
 			fprintf(w, "                ")
-			if err := escapeString(w, sp); err != nil {
-				return err
-			}
+			fprintf(w, "%s", escapedJavaString(sp))
 			isLastElement := i == len(secretProps)-1
 			if isLastElement {
 				fprintf(w, "\n")
@@ -1369,9 +1318,7 @@ func (mod *modContext) genResource(ctx *classFileContext, r *schema.Resource, ar
 		fprintf(w, "            .replaceOnChanges(%s.of(\n", ctx.ref(names.List))
 		for i, p := range replaceOnChangesStrings {
 			fprintf(w, "                ")
-			if err := escapeString(w, p); err != nil {
-				return err
-			}
+			fprintf(w, "%s", escapedJavaString(p))
 			isLastElement := i == len(replaceOnChangesStrings)-1
 			if isLastElement {
 				fprintf(w, "\n")
@@ -1792,15 +1739,7 @@ func (mod *modContext) genEnum(ctx *classFileContext, enum *schema.EnumType) err
 			}
 			switch enum.ElementType {
 			case schema.StringType:
-				value, ok := e.Value.(string)
-				if !ok {
-					return fmt.Errorf("enum %s: value %v of %s is not a string", enum.Token, e.Value, e.Name)
-				}
-				fprintf(w, "%s%s(", indent, e.Name)
-				if err := escapeString(w, value); err != nil {
-					return err
-				}
-				fprintf(w, ")%s\n", separator)
+				fprintf(w, "%s%s(%s)%s\n", indent, e.Name, escapedJavaString(e.Value.(string)), separator)
 			case schema.NumberType:
 				fprintf(w, "%s%s(%f)%s\n", indent, e.Name, e.Value, separator)
 			default:
@@ -1960,11 +1899,8 @@ func (mod *modContext) genConfig(ctx *classFileContext, variables []*schema.Prop
 	fprintf(w, "public final class Config {\n")
 	fprintf(w, "\n")
 	// Create a config bag for the variables to pull from.
-	fprintf(w, "    private static final com.pulumi.Config config = com.pulumi.Config.of(")
-	if err := escapeString(w, mod.pkg.Name()); err != nil {
-		return err
-	}
-	fprintf(w, ");")
+	fprintf(w, "    private static final com.pulumi.Config config = com.pulumi.Config.of(%s);",
+		escapedJavaString(mod.pkg.Name()))
 	fprintf(w, "\n")
 
 	// Emit an entry for all config variables.
@@ -2074,33 +2010,71 @@ func (mod *modContext) gen(fs fs) error {
 			}
 
 			var additionalImports, packageReferenceUtilities string
-			var baseName, baseVersion string
-			var parameter []byte
-			parameterized, extension := true, false
 			switch {
 			case pkg.Parameterization != nil:
-				baseName = pkg.Parameterization.BasePlugin.Name
-				baseVersion = pkg.Parameterization.BasePlugin.Version.String()
-				parameter = pkg.Parameterization.Parameter
-			case pkg.ExtensionParameterization != nil:
-				baseName = pkg.ExtensionParameterization.BaseProvider.Name
-				baseVersion = pkg.ExtensionParameterization.BaseProvider.Version.String()
-				parameter = pkg.ExtensionParameterization.Parameter
-				extension = true
-			default:
-				parameterized = false
-			}
-			if parameterized {
 				additionalImports = `
 import java.util.concurrent.CompletableFuture;
 import com.pulumi.deployment.Deployment;
 
 `
-				packageReferenceUtilities, err = genPackageReferenceUtilities(
-					baseName, baseVersion, pkg.PluginDownloadURL, pkg.Name, parameter, extension)
-				if err != nil {
-					return err
-				}
+				packageReferenceUtilities = fmt.Sprintf(`
+
+	public static CompletableFuture<java.lang.String> getPackageRef() {
+		return Deployment.getInstance().registerPackage(
+			// Base provider name
+			%s,
+			// Base provider version
+			%s,
+			// Base provider download URL
+			%s,
+			// Package name
+			%s,
+			// Package version
+			getVersion(),
+			// Parameter
+			%s
+		);
+	}
+`,
+					escapedJavaString(pkg.Parameterization.BasePlugin.Name),
+					escapedJavaString(pkg.Parameterization.BasePlugin.Version.String()),
+					escapedJavaString(pkg.PluginDownloadURL),
+					escapedJavaString(pkg.Name),
+					escapedJavaString(base64.StdEncoding.EncodeToString(pkg.Parameterization.Parameter)),
+				)
+			case pkg.ExtensionParameterization != nil:
+				additionalImports = `
+import java.util.concurrent.CompletableFuture;
+import com.pulumi.deployment.Deployment;
+
+`
+				packageReferenceUtilities = fmt.Sprintf(`
+
+	public static CompletableFuture<java.lang.String> getPackageRef() {
+		return Deployment.getInstance().registerPackage(
+			// Base provider name
+			%s,
+			// Base provider version
+			%s,
+			// Base provider download URL
+			%s,
+			// Package name
+			%s,
+			// Package version
+			getVersion(),
+			// Parameter
+			%s,
+			// Extension parameterization
+			true
+		);
+	}
+`,
+					escapedJavaString(pkg.ExtensionParameterization.BaseProvider.Name),
+					escapedJavaString(pkg.ExtensionParameterization.BaseProvider.Version.String()),
+					escapedJavaString(pkg.PluginDownloadURL),
+					escapedJavaString(pkg.Name),
+					escapedJavaString(base64.StdEncoding.EncodeToString(pkg.ExtensionParameterization.Parameter)),
+				)
 			}
 
 			return javaUtilitiesTemplate.Execute(ctx.writer, javaUtilitiesTemplateContext{

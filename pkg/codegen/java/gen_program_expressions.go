@@ -594,14 +594,8 @@ func (g *generator) GenIndexExpression(w io.Writer, expr *model.IndexExpression)
 	g.Fgenf(w, "%v[%v]", expr.Collection, expr.Key)
 }
 
-// genStringLiteral writes a Java expression that evaluates to v.
 func (g *generator) genStringLiteral(w io.Writer, v string) {
-	if err := escapeString(w, v); err != nil {
-		g.diagnostics = append(g.diagnostics, &hcl.Diagnostic{
-			Severity: hcl.DiagError,
-			Summary:  err.Error(),
-		})
-	}
+	g.Fgenf(w, "%s", escapedJavaString(v))
 }
 
 // enumForType returns the underlying *schema.EnumType if t is an enum (possibly wrapped in
@@ -959,9 +953,7 @@ func (g *generator) genRelativeTraversal(w io.Writer, traversal hcl.Traversal,
 		switch key.Type() {
 		case cty.String:
 			if isMapLikeType(sourceType) {
-				g.Fgen(w, ".get(")
-				g.genStringLiteral(w, key.AsString())
-				g.Fgen(w, ")")
+				g.Fgenf(w, ".get(%s)", escapedJavaString(key.AsString()))
 			} else {
 				// Match the getter names the SDK generator emits, which escape Java keywords (default -> default_).
 				g.Fgenf(w, ".%s()", names.Ident(key.AsString()).AsProperty().Getter())

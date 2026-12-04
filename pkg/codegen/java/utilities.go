@@ -15,6 +15,8 @@
 package java
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -23,6 +25,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/pulumi/pulumi/pkg/v3/codegen"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 )
 
 // formatForeignBlockComment formats comment as a java block comment for use in the
@@ -366,6 +369,17 @@ func fprintf(w io.Writer, format string, args ...interface{}) {
 // bytes satisfies both rules.
 const maxStringConstantBytes = 65534
 
+// escapedJavaString is a string that formats with %s as a Java expression that evaluates to it.
+// See escapeString.
+type escapedJavaString string
+
+func (s escapedJavaString) String() string {
+	var b bytes.Buffer
+	err := escapeString(&b, string(s))
+	contract.AssertNoErrorf(err, "cannot write a Java string expression")
+	return b.String()
+}
+
 // escapeString writes a Java expression that evaluates to s.
 //
 // If s fits in one string constant, escapeString writes one string literal. Otherwise it writes
@@ -376,30 +390,36 @@ const maxStringConstantBytes = 65534
 // encoding.
 func escapeString(w io.Writer, s string) error {
 	if !utf8.ValidString(s) {
-		return fmt.Errorf("cannot write a Java string literal: the value is not valid UTF-8")
+		return errors.New("cannot write a Java string literal: the value is not valid UTF-8")
 	}
 
-	var literals []string
-	var literal strings.Builder
 	size := 0
+	for _, r := range s {
+		size += modifiedUTF8Len(r)
+	}
+	start, end := `"`, `"`
+	if size > maxStringConstantBytes {
+		start, end = `java.lang.String.join("", "`, `")`
+	}
+
+	if _, err := io.WriteString(w, start); err != nil {
+		return err
+	}
+	size = 0
 	for _, r := range s {
 		n := modifiedUTF8Len(r)
 		if size+n > maxStringConstantBytes {
-			literals = append(literals, literal.String())
-			literal.Reset()
+			if _, err := io.WriteString(w, `", "`); err != nil {
+				return err
+			}
 			size = 0
 		}
 		size += n
-		writeEscapedRune(&literal, r)
+		if err := writeEscapedRune(w, r); err != nil {
+			return err
+		}
 	}
-	literals = append(literals, literal.String())
-
-	var err error
-	if len(literals) == 1 {
-		_, err = fmt.Fprintf(w, `"%s"`, literals[0])
-	} else {
-		_, err = fmt.Fprintf(w, `java.lang.String.join("", "%s")`, strings.Join(literals, `", "`))
-	}
+	_, err := io.WriteString(w, end)
 	return err
 }
 
@@ -423,32 +443,34 @@ func modifiedUTF8Len(r rune) int {
 
 // writeEscapedRune writes r as it must appear inside a Java string literal.
 //
-// A \u escape is only written for a non-ASCII rune. javac translates \u escapes before it reads
-// the literal, so an escape such as \u0022 or \u000a would end or break the literal.
-func writeEscapedRune(b *strings.Builder, r rune) {
+// A \u escape is only written for a non-ASCII rune. javac translates \u escapes before it
+// reads the literal, so a \u escape for '"' or for a newline would end or break the literal.
+func writeEscapedRune(w io.Writer, r rune) error {
+	var err error
 	switch {
 	case r == '"':
-		b.WriteString(`\"`)
+		_, err = io.WriteString(w, `\"`)
 	case r == '\\':
-		b.WriteString(`\\`)
+		_, err = io.WriteString(w, `\\`)
 	case r == '\b':
-		b.WriteString(`\b`)
+		_, err = io.WriteString(w, `\b`)
 	case r == '\t':
-		b.WriteString(`\t`)
+		_, err = io.WriteString(w, `\t`)
 	case r == '\n':
-		b.WriteString(`\n`)
+		_, err = io.WriteString(w, `\n`)
 	case r == '\f':
-		b.WriteString(`\f`)
+		_, err = io.WriteString(w, `\f`)
 	case r == '\r':
-		b.WriteString(`\r`)
+		_, err = io.WriteString(w, `\r`)
 	case r < 0x20 || r == 0x7f:
-		fmt.Fprintf(b, `\%03o`, r)
+		_, err = fmt.Fprintf(w, `\%03o`, r)
 	case r < 0x80:
-		b.WriteRune(r)
+		_, err = io.WriteString(w, string(r))
 	case r < 0x10000:
-		fmt.Fprintf(b, `\u%04x`, r)
+		_, err = fmt.Fprintf(w, `\u%04x`, r)
 	default:
 		r1, r2 := utf16.EncodeRune(r)
-		fmt.Fprintf(b, `\u%04x\u%04x`, r1, r2)
+		_, err = fmt.Fprintf(w, `\u%04x\u%04x`, r1, r2)
 	}
+	return err
 }
