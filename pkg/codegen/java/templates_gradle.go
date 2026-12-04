@@ -250,7 +250,8 @@ func newGradleTemplateContext(
 		ctx.LicenceURL = "http://www.apache.org/licenses/LICENSE-2.0.txt"
 	}
 
-	ctx.GroupID = packageInfo.BasePackage
+	// BasePackage is a Java package prefix that conventionally ends with ".", which isn't valid in a Maven groupId.
+	ctx.GroupID = strings.TrimSuffix(packageInfo.BasePackage, ".")
 	if ctx.GroupID == "" {
 		ctx.GroupID = "com.pulumi"
 	}

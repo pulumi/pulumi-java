@@ -256,3 +256,29 @@ func TestIsPublishedByPulumi(t *testing.T) {
 		assert.Equal(t, tc.expected, result)
 	}
 }
+
+func TestGeneratePackageGroupIDFromNamespaceHasNoTrailingDot(t *testing.T) {
+	t.Parallel()
+
+	version := semver.MustParse("1.0.0")
+	pkg, diags, err := schema.BindSpec(schema.PackageSpec{
+		Name:      "example",
+		Namespace: "acme",
+		Version:   version.String(),
+		Resources: map[string]schema.ResourceSpec{
+			"example:index:Component": {IsComponent: true},
+		},
+	}, schema.NewNullLoader(), schema.ValidationOptions{})
+	require.NoError(t, err)
+	require.False(t, diags.HasErrors(), diags.Error())
+
+	files, err := GeneratePackage("test", pkg, nil, nil, false /*local*/, false /*legacyBuildFiles*/)
+	require.NoError(t, err)
+
+	buildGradle := string(files["build.gradle"])
+	assert.Contains(t, buildGradle, `group = "com.acme"`+"\n",
+		"group must be the namespace-derived groupId without a trailing dot")
+	assert.Contains(t, buildGradle, `groupId = "com.acme"`+"\n", "POM groupId must not have a trailing dot")
+	assert.Contains(t, string(files["settings.gradle"]), `rootProject.name = "com.acme.example"`+"\n",
+		"rootProject.name must join the base package and package name with a single dot")
+}
