@@ -156,7 +156,6 @@ var expectedFailures = map[string]string{
 	"l1-builtin-try":                         "#1683 Fix l1-builtin-try/can",
 	"l1-builtin-can":                         "#1683 Fix l1-builtin-try/can",
 	"l1-keyword-overlap":                     "#1681 Fix l1-keyword-overlap",
-	"l1-output-string":                       "#1562 Large string literals are not generated correctly",
 	"l1-proxy-index":                         "compilation error",
 	"l2-component-call-simple":               "#1680 Fix l2-component-call-simple",
 	"l2-resource-option-deleted-with":        "#1682 Fix l2-resource-option-deleted-with",

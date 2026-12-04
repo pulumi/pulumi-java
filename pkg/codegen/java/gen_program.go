@@ -96,58 +96,29 @@ func (g *generator) GenTemplateExpression(w io.Writer, expr *model.TemplateExpre
 			}
 		}
 	}
-	multiLine := false
-	expressions := false
-	for _, expr := range expr.Parts {
-		if lit, ok := expr.(*model.LiteralValueExpression); ok && model.StringType.AssignableFrom(lit.Type()) {
-			if strings.Contains(lit.Value.AsString(), "\n") {
-				multiLine = true
-			}
-		} else {
-			expressions = true
-		}
-	}
-
-	if multiLine {
-		g.Fgen(w, "\"\"\"\n")
-	} else if expressions {
-		g.Fgen(w, "String.format(\"")
-	} else {
-		g.Fgen(w, "\"")
-	}
+	var text, format strings.Builder
 	var args []model.Expression
-	for _, expr := range expr.Parts {
-		if lit, ok := expr.(*model.LiteralValueExpression); ok && model.StringType.AssignableFrom(lit.Type()) {
-			if multiLine {
-				// no need to escape
-				g.Fgen(w, lit.Value.AsString())
-			} else {
-				g.Fgen(w, g.escapeString(lit.Value.AsString(), false, expressions))
-			}
+	for _, part := range expr.Parts {
+		if lit, ok := part.(*model.LiteralValueExpression); ok && model.StringType.AssignableFrom(lit.Type()) {
+			text.WriteString(lit.Value.AsString())
+			format.WriteString(strings.ReplaceAll(lit.Value.AsString(), "%", "%%"))
 		} else {
-			args = append(args, expr)
-			g.Fgen(w, g.escapeString("%s", false, expressions))
+			format.WriteString("%s")
+			args = append(args, part)
 		}
 	}
 
-	if expressions {
-		// at the end of the interpolated string, append the quote
-		g.Fgen(w, "\"")
-		// emit the interpolated values, one at a time
-		g.Fgen(w, ", ")
-		for index, arg := range args {
-			if index == len(args)-1 {
-				// last element gets a closing parentheses
-				g.Fgenf(w, "%.v)", arg)
-			} else {
-				g.Fgenf(w, "%.v,", arg)
-			}
-		}
-	} else if multiLine {
-		g.Fgenf(w, "%s\"\"\"", g.Indent)
-	} else {
-		g.Fgen(w, "\"")
+	if len(args) == 0 {
+		g.genStringLiteral(w, text.String())
+		return
 	}
+
+	g.Fgen(w, "String.format(")
+	g.genStringLiteral(w, format.String())
+	for _, arg := range args {
+		g.Fgenf(w, ", %.v", arg)
+	}
+	g.Fgen(w, ")")
 }
 
 func containsFunctionCall(functionName string, nodes []pcl.Node) bool {
@@ -1631,11 +1602,13 @@ func (g *generator) genConfigVariable(w io.Writer, configVariable *pcl.ConfigVar
 	}
 
 	if configVariable.DefaultValue != nil {
-		g.Fgenf(w, "final var %s = config.get%s%s(\"%s\"%s).orElse(%v);",
-			name, secret, typeSuffix, logicalName, extraArg, configVariable.DefaultValue)
+		g.Fgenf(w, "final var %s = config.get%s%s(", name, secret, typeSuffix)
+		g.genStringLiteral(w, logicalName)
+		g.Fgenf(w, "%s).orElse(%v);", extraArg, configVariable.DefaultValue)
 	} else {
-		g.Fgenf(w, "final var %s = config.require%s%s(\"%s\"%s);",
-			name, secret, typeSuffix, logicalName, extraArg)
+		g.Fgenf(w, "final var %s = config.require%s%s(", name, secret, typeSuffix)
+		g.genStringLiteral(w, logicalName)
+		g.Fgenf(w, "%s);", extraArg)
 	}
 	g.genNewline(w)
 }
@@ -1704,7 +1677,9 @@ func (g *generator) genOutputAssignment(w io.Writer, outputVariable *pcl.OutputV
 		targetType = model.NewOutputType(targetType)
 	}
 	rewrittenOutVar := g.lowerExpression(outputVariable.Value, targetType)
-	g.Fgenf(w, "ctx.export(\"%s\", %v);", outputVariable.Name(), rewrittenOutVar)
+	g.Fgen(w, "ctx.export(")
+	g.genStringLiteral(w, outputVariable.Name())
+	g.Fgenf(w, ", %v);", rewrittenOutVar)
 	g.genNewline(w)
 }
 

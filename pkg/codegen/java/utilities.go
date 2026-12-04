@@ -19,6 +19,8 @@ import (
 	"html"
 	"io"
 	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/pulumi/pulumi/pkg/v3/codegen"
 )
@@ -353,5 +355,100 @@ func fprintf(w io.Writer, format string, args ...interface{}) {
 	_, err := fmt.Fprintf(w, format, args...)
 	if err != nil {
 		panic("error writing format string [format=" + format + "]")
+	}
+}
+
+// maxStringConstantBytes bounds the size of each string literal that escapeString writes.
+//
+// javac rejects a string constant of 65535 or more UTF-16 code units. It also rejects a string
+// constant of more than 65535 bytes in modified UTF-8, the encoding of the class file constant
+// pool. A string never has more UTF-16 code units than modified UTF-8 bytes, so a limit of 65534
+// bytes satisfies both rules.
+const maxStringConstantBytes = 65534
+
+// escapeString writes a Java expression that evaluates to s.
+//
+// If s fits in one string constant, escapeString writes one string literal. Otherwise it writes
+// a java.lang.String.join call that joins literals at run time. The + operator does not avoid the
+// limit, because javac folds "a" + "b" into one constant.
+//
+// The literals contain only printable ASCII, so the result does not depend on the source file
+// encoding.
+func escapeString(w io.Writer, s string) error {
+	if !utf8.ValidString(s) {
+		return fmt.Errorf("cannot write a Java string literal: the value is not valid UTF-8")
+	}
+
+	var literals []string
+	var literal strings.Builder
+	size := 0
+	for _, r := range s {
+		n := modifiedUTF8Len(r)
+		if size+n > maxStringConstantBytes {
+			literals = append(literals, literal.String())
+			literal.Reset()
+			size = 0
+		}
+		size += n
+		writeEscapedRune(&literal, r)
+	}
+	literals = append(literals, literal.String())
+
+	var err error
+	if len(literals) == 1 {
+		_, err = fmt.Fprintf(w, `"%s"`, literals[0])
+	} else {
+		_, err = fmt.Fprintf(w, `java.lang.String.join("", "%s")`, strings.Join(literals, `", "`))
+	}
+	return err
+}
+
+// modifiedUTF8Len returns the number of bytes that r takes in modified UTF-8. See
+// https://docs.oracle.com/javase/specs/jvms/se11/html/jvms-4.html#jvms-4.4.7.
+func modifiedUTF8Len(r rune) int {
+	switch {
+	case r == 0:
+		return 2
+	case r < 0x80:
+		return 1
+	case r < 0x800:
+		return 2
+	case r < 0x10000:
+		return 3
+	default:
+		// Two surrogates of 3 bytes each.
+		return 6
+	}
+}
+
+// writeEscapedRune writes r as it must appear inside a Java string literal.
+//
+// A \u escape is only written for a non-ASCII rune. javac translates \u escapes before it reads
+// the literal, so an escape such as \u0022 or \u000a would end or break the literal.
+func writeEscapedRune(b *strings.Builder, r rune) {
+	switch {
+	case r == '"':
+		b.WriteString(`\"`)
+	case r == '\\':
+		b.WriteString(`\\`)
+	case r == '\b':
+		b.WriteString(`\b`)
+	case r == '\t':
+		b.WriteString(`\t`)
+	case r == '\n':
+		b.WriteString(`\n`)
+	case r == '\f':
+		b.WriteString(`\f`)
+	case r == '\r':
+		b.WriteString(`\r`)
+	case r < 0x20 || r == 0x7f:
+		fmt.Fprintf(b, `\%03o`, r)
+	case r < 0x80:
+		b.WriteRune(r)
+	case r < 0x10000:
+		fmt.Fprintf(b, `\u%04x`, r)
+	default:
+		r1, r2 := utf16.EncodeRune(r)
+		fmt.Fprintf(b, `\u%04x\u%04x`, r1, r2)
 	}
 }
