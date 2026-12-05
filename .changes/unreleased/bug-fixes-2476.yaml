@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: Fix Java SDKs with a large parameterization value failing to build with Gradle
+time: 2026-12-04T00:00:00.000000+00:00
+custom:
+  PR: "2476"
