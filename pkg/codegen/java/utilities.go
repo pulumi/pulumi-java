@@ -15,12 +15,17 @@
 package java
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"html"
 	"io"
 	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/pulumi/pulumi/pkg/v3/codegen"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 )
 
 // formatForeignBlockComment formats comment as a java block comment for use in the
@@ -354,4 +359,118 @@ func fprintf(w io.Writer, format string, args ...interface{}) {
 	if err != nil {
 		panic("error writing format string [format=" + format + "]")
 	}
+}
+
+// maxStringConstantBytes bounds the size of each string literal that escapeString writes.
+//
+// javac rejects a string constant of 65535 or more UTF-16 code units. It also rejects a string
+// constant of more than 65535 bytes in modified UTF-8, the encoding of the class file constant
+// pool. A string never has more UTF-16 code units than modified UTF-8 bytes, so a limit of 65534
+// bytes satisfies both rules.
+const maxStringConstantBytes = 65534
+
+// escapedJavaString is a string that formats with %s as a Java expression that evaluates to it.
+// See escapeString.
+type escapedJavaString string
+
+func (s escapedJavaString) String() string {
+	var b bytes.Buffer
+	err := escapeString(&b, string(s))
+	contract.AssertNoErrorf(err, "cannot write a Java string expression")
+	return b.String()
+}
+
+// escapeString writes a Java expression that evaluates to s.
+//
+// If s fits in one string constant, escapeString writes one string literal. Otherwise it writes
+// a java.lang.String.join call that joins literals at run time. The + operator does not avoid the
+// limit, because javac folds "a" + "b" into one constant.
+//
+// The literals contain only printable ASCII, so the result does not depend on the source file
+// encoding.
+func escapeString(w io.Writer, s string) error {
+	if !utf8.ValidString(s) {
+		return errors.New("cannot write a Java string literal: the value is not valid UTF-8")
+	}
+
+	size := 0
+	for _, r := range s {
+		size += modifiedUTF8Len(r)
+	}
+	start, end := `"`, `"`
+	if size > maxStringConstantBytes {
+		start, end = `java.lang.String.join("", "`, `")`
+	}
+
+	if _, err := io.WriteString(w, start); err != nil {
+		return err
+	}
+	size = 0
+	for _, r := range s {
+		n := modifiedUTF8Len(r)
+		if size+n > maxStringConstantBytes {
+			if _, err := io.WriteString(w, `", "`); err != nil {
+				return err
+			}
+			size = 0
+		}
+		size += n
+		if err := writeEscapedRune(w, r); err != nil {
+			return err
+		}
+	}
+	_, err := io.WriteString(w, end)
+	return err
+}
+
+// modifiedUTF8Len returns the number of bytes that r takes in modified UTF-8. See
+// https://docs.oracle.com/javase/specs/jvms/se11/html/jvms-4.html#jvms-4.4.7.
+func modifiedUTF8Len(r rune) int {
+	switch {
+	case r == 0:
+		return 2
+	case r < 0x80:
+		return 1
+	case r < 0x800:
+		return 2
+	case r < 0x10000:
+		return 3
+	default:
+		// Two surrogates of 3 bytes each.
+		return 6
+	}
+}
+
+// writeEscapedRune writes r as it must appear inside a Java string literal.
+//
+// A \u escape is only written for a non-ASCII rune. javac translates \u escapes before it
+// reads the literal, so a \u escape for '"' or for a newline would end or break the literal.
+func writeEscapedRune(w io.Writer, r rune) error {
+	var err error
+	switch {
+	case r == '"':
+		_, err = io.WriteString(w, `\"`)
+	case r == '\\':
+		_, err = io.WriteString(w, `\\`)
+	case r == '\b':
+		_, err = io.WriteString(w, `\b`)
+	case r == '\t':
+		_, err = io.WriteString(w, `\t`)
+	case r == '\n':
+		_, err = io.WriteString(w, `\n`)
+	case r == '\f':
+		_, err = io.WriteString(w, `\f`)
+	case r == '\r':
+		_, err = io.WriteString(w, `\r`)
+	case r < 0x20 || r == 0x7f:
+		_, err = fmt.Fprintf(w, `\%03o`, r)
+	case r < 0x80:
+		_, err = io.WriteString(w, string(r))
+	case r < 0x10000:
+		_, err = fmt.Fprintf(w, `\u%04x`, r)
+	default:
+		r1, r2 := utf16.EncodeRune(r)
+		_, err = fmt.Fprintf(w, `\u%04x\u%04x`, r1, r2)
+	}
+	return err
 }
