@@ -1,0 +1,6 @@
+component: codegen
+kind: improvements
+body: Link the Maven Central page to the package's homepage instead of its repository, when the schema sets `homepage`
+time: 2026-12-05T19:49:50.000000+00:00
+custom:
+  PR: "2482"
