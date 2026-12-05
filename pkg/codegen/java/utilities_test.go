@@ -353,3 +353,43 @@ func TestEscapeStringInvalidUTF8(t *testing.T) {
 	err := escapeString(&b, "a\xffb")
 	require.EqualError(t, err, "cannot write a Java string literal: the value is not valid UTF-8")
 }
+
+func TestEscapeGroovyString(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		input    string
+		expected string
+	}{
+		{"empty", "", `''`},
+		{"plain", "hello world", `'hello world'`},
+		{"dollar is not interpolated", "cost is $5 ${x}", `'cost is $5 ${x}'`},
+		{"single quote", "it's", `'it\'s'`},
+		{"double quote and backslash", `say "hi" \ bye`, `'say \"hi\" \\ bye'`},
+		{"named escapes", "\b\t\n\f\r", `'\b\t\n\f\r'`},
+		{"basic multilingual plane", "é€", `'\u00e9\u20ac'`},
+		{"largest single constant", strings.Repeat("a", 65534), `'` + strings.Repeat("a", 65534) + `'`},
+		{
+			"one byte over the limit",
+			strings.Repeat("a", 65535),
+			`(['` + strings.Repeat("a", 65534) + `', 'a'].join(''))`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var b strings.Builder
+			require.NoError(t, escapeGroovyString(&b, tt.input))
+			require.Equal(t, tt.expected, b.String())
+		})
+	}
+}
+
+func TestEscapeGroovyStringInvalidUTF8(t *testing.T) {
+	t.Parallel()
+
+	var b strings.Builder
+	err := escapeGroovyString(&b, "a\xffb")
+	require.EqualError(t, err, "cannot write a Groovy string literal: the value is not valid UTF-8")
+}
