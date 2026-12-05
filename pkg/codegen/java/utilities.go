@@ -16,7 +16,6 @@ package java
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -380,6 +379,43 @@ func (s escapedJavaString) String() string {
 	return b.String()
 }
 
+// groovyEscapedString is a string that formats with %s as a Groovy expression that evaluates to
+// it. See escapeGroovyString.
+type groovyEscapedString string
+
+func (s groovyEscapedString) String() string {
+	var b bytes.Buffer
+	err := escapeGroovyString(&b, string(s))
+	contract.AssertNoErrorf(err, "cannot write a Groovy string expression")
+	return b.String()
+}
+
+// stringSyntax is how a language writes a string literal, and how it joins several literals into
+// one string at run time.
+type stringSyntax struct {
+	language  string
+	quote     string
+	joinStart string
+	joinEnd   string
+}
+
+var (
+	javaStringSyntax = stringSyntax{
+		language:  "Java",
+		quote:     `"`,
+		joinStart: `java.lang.String.join("", `,
+		joinEnd:   `)`,
+	}
+	// Groovy single-quoted strings do not interpolate "$", unlike double-quoted ones. The join is
+	// parenthesized so that it can follow a method name in Groovy's command syntax.
+	groovyStringSyntax = stringSyntax{
+		language:  "Groovy",
+		quote:     `'`,
+		joinStart: `([`,
+		joinEnd:   `].join(''))`,
+	}
+)
+
 // escapeString writes a Java expression that evaluates to s.
 //
 // If s fits in one string constant, escapeString writes one string literal. Otherwise it writes
@@ -389,17 +425,28 @@ func (s escapedJavaString) String() string {
 // The literals contain only printable ASCII, so the result does not depend on the source file
 // encoding.
 func escapeString(w io.Writer, s string) error {
+	return writeStringExpression(w, s, javaStringSyntax)
+}
+
+// escapeGroovyString writes a Groovy expression that evaluates to s, such as a value in
+// build.gradle. Groovy compiles string constants into class files, so the same limit as in
+// escapeString applies.
+func escapeGroovyString(w io.Writer, s string) error {
+	return writeStringExpression(w, s, groovyStringSyntax)
+}
+
+func writeStringExpression(w io.Writer, s string, syntax stringSyntax) error {
 	if !utf8.ValidString(s) {
-		return errors.New("cannot write a Java string literal: the value is not valid UTF-8")
+		return fmt.Errorf("cannot write a %s string literal: the value is not valid UTF-8", syntax.language)
 	}
 
 	size := 0
 	for _, r := range s {
 		size += modifiedUTF8Len(r)
 	}
-	start, end := `"`, `"`
+	start, end := syntax.quote, syntax.quote
 	if size > maxStringConstantBytes {
-		start, end = `java.lang.String.join("", "`, `")`
+		start, end = syntax.joinStart+syntax.quote, syntax.quote+syntax.joinEnd
 	}
 
 	if _, err := io.WriteString(w, start); err != nil {
@@ -409,13 +456,19 @@ func escapeString(w io.Writer, s string) error {
 	for _, r := range s {
 		n := modifiedUTF8Len(r)
 		if size+n > maxStringConstantBytes {
-			if _, err := io.WriteString(w, `", "`); err != nil {
+			if _, err := io.WriteString(w, syntax.quote+", "+syntax.quote); err != nil {
 				return err
 			}
 			size = 0
 		}
 		size += n
-		if err := writeEscapedRune(w, r); err != nil {
+		var err error
+		if string(r) == syntax.quote {
+			_, err = io.WriteString(w, `\`+syntax.quote)
+		} else {
+			err = writeEscapedRune(w, r)
+		}
+		if err != nil {
 			return err
 		}
 	}
