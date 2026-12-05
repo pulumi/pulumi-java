@@ -1,6 +1,6 @@
 component: codegen
 kind: bug-fixes
-body: Fix the Maven groupId of Java SDKs generated for packages with a namespace and no `basePackage`, which ended in a trailing dot, such as `com.pulumi.`
+body: Fix the Maven groupId of Java SDKs generated for packages with a namespace
 time: 2026-12-03T18:00:00.000000+00:00
 custom:
-  PR: "0000"
+  PR: "2478"
