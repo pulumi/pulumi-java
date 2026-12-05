@@ -97,7 +97,7 @@ publishing {
                 packaging = "jar"
                 description = $/test description/$
 
-                url = "https://github.com/pulumi/pulumi-java"
+                url = "https://pulumi.io"
 
                 scm {
                     connection = "git@github.com/pulumi/pulumi-java.git"

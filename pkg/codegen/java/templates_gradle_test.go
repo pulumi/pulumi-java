@@ -43,6 +43,7 @@ func TestNewGradleTemplateContext(t *testing.T) {
 	assert.Equal(t, "com.pulumi", tctx.GroupID)
 	assert.Equal(t, "eks", tctx.Name)
 	assert.Equal(t, "https://github.com/pulumi/pulumi-eks", tctx.ProjectURL)
+	assert.Equal(t, "https://pulumi.com", tctx.ProjectHomepageURL)
 	assert.Equal(t, "git@github.com/pulumi/pulumi-eks.git", tctx.ProjectGitURL)
 	assert.Equal(t, "Pulumi Amazon Web Services (AWS) EKS Components.", tctx.ProjectDescription)
 	assert.Equal(t, "2022", tctx.ProjectInceptionYear)
@@ -55,6 +56,14 @@ func TestNewGradleTemplateContext(t *testing.T) {
 	assert.Equal(t, info.Dependencies, tctx.Dependencies)
 	assert.Equal(t, "2.0.0", tctx.GradleNexusPublishPluginVersion)
 	assert.Equal(t, true, tctx.GradleNexusPublishPluginEnabled)
+}
+
+func TestNewGradleTemplateContextHomepageFallsBackToRepository(t *testing.T) {
+	pkg, info := eksExample()
+	pkg.Homepage = ""
+	tctx := newGradleTemplateContext(pkg, info, false /*legacyBuildFiles*/)
+	assert.Equal(t, "https://github.com/pulumi/pulumi-eks", tctx.ProjectHomepageURL)
+	assert.Equal(t, "https://github.com/pulumi/pulumi-eks", tctx.ProjectURL)
 }
 
 func TestNewGradleTemplateContextBuildFiles(t *testing.T) {

@@ -96,6 +96,7 @@ type gradleTemplateContext struct {
 	ProjectName                     string
 	RootProjectName                 string
 	ProjectURL                      string
+	ProjectHomepageURL              string
 	ProjectGitURL                   string
 	ProjectDescription              string
 	ProjectInceptionYear            string
@@ -129,6 +130,7 @@ func newGradleTemplateContext(
 		Name:                           pkg.Name,
 		ProjectDescription:             pkg.Description,
 		ProjectURL:                     pkg.Repository,
+		ProjectHomepageURL:             pomHomepageURL(pkg),
 		ProjectGitURL:                  formatGitURL(pkg.Repository),
 		GradleTestJUnitPlatformEnabled: packageInfo.GradleTest == "JUnitPlatform",
 		PluginDownloadURL:              pkg.PluginDownloadURL,
@@ -283,6 +285,16 @@ func isPublishedByPulumi(pkg *schema.Package) bool {
 	}
 
 	return false
+}
+
+// pomHomepageURL is the POM's top-level <url>, which Maven Central shows as the
+// package's home page. It falls back to the repository because POM validation
+// requires a URL and not every schema sets homepage.
+func pomHomepageURL(pkg *schema.Package) string {
+	if pkg.Homepage != "" {
+		return pkg.Homepage
+	}
+	return pkg.Repository
 }
 
 func formatGitURL(url string) string {

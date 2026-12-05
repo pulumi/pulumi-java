@@ -97,7 +97,7 @@ publishing {
 Use the `MyResource` resource for stuff.
 Line three with "quotes"./$
 
-                url = "https://github.com/pulumi/pulumi-example"
+                url = "https://pulumi.com"
 
                 scm {
                     connection = "git@github.com/pulumi/pulumi-example.git"

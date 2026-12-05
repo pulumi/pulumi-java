@@ -97,7 +97,7 @@ publishing {
                 packaging = "jar"
                 description = $/Pulumi Amazon Web Services (AWS) EKS Components./$
 
-                url = "https://github.com/pulumi/pulumi-eks"
+                url = "https://pulumi.com"
 
                 scm {
                     connection = "git@github.com/pulumi/pulumi-eks.git"
