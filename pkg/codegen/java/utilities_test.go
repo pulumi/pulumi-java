@@ -340,7 +340,7 @@ func TestEscapeString(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			var b strings.Builder
-			require.NoError(t, escapeString(&b, tt.input))
+			require.NoError(t, escapeJavaString(&b, tt.input))
 			require.Equal(t, tt.expected, b.String())
 		})
 	}
@@ -350,7 +350,7 @@ func TestEscapeStringInvalidUTF8(t *testing.T) {
 	t.Parallel()
 
 	var b strings.Builder
-	err := escapeString(&b, "a\xffb")
+	err := escapeJavaString(&b, "a\xffb")
 	require.EqualError(t, err, "cannot write a Java string literal: the value is not valid UTF-8")
 }
 

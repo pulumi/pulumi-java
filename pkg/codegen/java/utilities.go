@@ -360,7 +360,7 @@ func fprintf(w io.Writer, format string, args ...interface{}) {
 	}
 }
 
-// maxStringConstantBytes bounds the size of each string literal that escapeString writes.
+// maxStringConstantBytes bounds the size of each string literal that escapeJavaString writes.
 //
 // javac rejects a string constant of 65535 or more UTF-16 code units. It also rejects a string
 // constant of more than 65535 bytes in modified UTF-8, the encoding of the class file constant
@@ -369,12 +369,12 @@ func fprintf(w io.Writer, format string, args ...interface{}) {
 const maxStringConstantBytes = 65534
 
 // escapedJavaString is a string that formats with %s as a Java expression that evaluates to it.
-// See escapeString.
+// See escapeJavaString.
 type escapedJavaString string
 
 func (s escapedJavaString) String() string {
 	var b bytes.Buffer
-	err := escapeString(&b, string(s))
+	err := escapeJavaString(&b, string(s))
 	contract.AssertNoErrorf(err, "cannot write a Java string expression")
 	return b.String()
 }
@@ -416,21 +416,21 @@ var (
 	}
 )
 
-// escapeString writes a Java expression that evaluates to s.
+// escapeJavaString writes a Java expression that evaluates to s.
 //
-// If s fits in one string constant, escapeString writes one string literal. Otherwise it writes
+// If s fits in one string constant, escapeJavaString writes one string literal. Otherwise it writes
 // a java.lang.String.join call that joins literals at run time. The + operator does not avoid the
 // limit, because javac folds "a" + "b" into one constant.
 //
 // The literals contain only printable ASCII, so the result does not depend on the source file
 // encoding.
-func escapeString(w io.Writer, s string) error {
+func escapeJavaString(w io.Writer, s string) error {
 	return writeStringExpression(w, s, javaStringSyntax)
 }
 
 // escapeGroovyString writes a Groovy expression that evaluates to s, such as a value in
 // build.gradle. Groovy compiles string constants into class files, so the same limit as in
-// escapeString applies.
+// escapeJavaString applies.
 func escapeGroovyString(w io.Writer, s string) error {
 	return writeStringExpression(w, s, groovyStringSyntax)
 }
