@@ -1,6 +1,0 @@
-component: sdk
-kind: bug-fixes
-body: Fix "malformed resource reference" error when a resource is passed to a remote component
-time: 2026-12-03T13:40:19.000000000Z
-custom:
-    PR: "2471"
