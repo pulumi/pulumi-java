@@ -17,6 +17,7 @@ package java
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/hexops/autogold/v2"
@@ -287,4 +288,68 @@ func (a AutoFile) Equal(t *testing.T, got any, opts ...autogold.Option) {
 		t.Fatalf("AutoFile must receive an argument of type %T, found %T", s, got)
 	}
 	autogold.ExpectFile(t, autogold.Raw(s), opts...)
+}
+
+func TestEscapeString(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		input    string
+		expected string
+	}{
+		{"empty", "", `""`},
+		{"plain", "hello world", `"hello world"`},
+		{"quote and backslash", `say "hi" \ bye`, `"say \"hi\" \\ bye"`},
+		{"named escapes", "\b\t\n\f\r", `"\b\t\n\f\r"`},
+		{"multi-line", "line one\nline two\n", `"line one\nline two\n"`},
+		{"other control characters", "\x00\x01\x1f\x7f", `"\000\001\037\177"`},
+		{"unicode escape in the value", `\u0022`, `"\\u0022"`},
+		{"basic multilingual plane", "é€", `"\u00e9\u20ac"`},
+		{"supplementary plane", "😀", `"\ud83d\ude00"`},
+		{"format characters", "%s {}", `"%s {}"`},
+		{"largest single constant", strings.Repeat("a", 65534), `"` + strings.Repeat("a", 65534) + `"`},
+		{
+			"one byte over the limit",
+			strings.Repeat("a", 65535),
+			`java.lang.String.join("", "` + strings.Repeat("a", 65534) + `", "a")`,
+		},
+		{
+			"two-byte characters",
+			strings.Repeat("é", 32768),
+			`java.lang.String.join("", "` + strings.Repeat(`\u00e9`, 32767) + `", "\u00e9")`,
+		},
+		{
+			"NUL takes two bytes",
+			strings.Repeat("a", 65533) + "\x00",
+			`java.lang.String.join("", "` + strings.Repeat("a", 65533) + `", "\000")`,
+		},
+		{
+			"supplementary characters are not split",
+			strings.Repeat("a", 65530) + "😀",
+			`java.lang.String.join("", "` + strings.Repeat("a", 65530) + `", "\ud83d\ude00")`,
+		},
+		{
+			"three constants",
+			strings.Repeat("a", 2*65534+1),
+			`java.lang.String.join("", "` + strings.Repeat("a", 65534) + `", "` +
+				strings.Repeat("a", 65534) + `", "a")`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var b strings.Builder
+			require.NoError(t, escapeString(&b, tt.input))
+			require.Equal(t, tt.expected, b.String())
+		})
+	}
+}
+
+func TestEscapeStringInvalidUTF8(t *testing.T) {
+	t.Parallel()
+
+	var b strings.Builder
+	err := escapeString(&b, "a\xffb")
+	require.EqualError(t, err, "cannot write a Java string literal: the value is not valid UTF-8")
 }

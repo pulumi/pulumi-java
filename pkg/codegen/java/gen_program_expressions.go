@@ -618,39 +618,8 @@ func (g *generator) GenIndexExpression(w io.Writer, expr *model.IndexExpression)
 	g.Fgenf(w, "%v[%v]", expr.Collection, expr.Key)
 }
 
-func (g *generator) escapeString(v string, verbatim, expressions bool) string {
-	builder := strings.Builder{}
-	for _, c := range v {
-		if !verbatim {
-			if c == '"' || c == '\\' {
-				builder.WriteRune('\\')
-			}
-		}
-		if expressions && (c == '{' || c == '}') {
-			builder.WriteRune(c)
-		}
-		builder.WriteRune(c)
-	}
-	return builder.String()
-}
-
 func (g *generator) genStringLiteral(w io.Writer, v string) {
-	newlines := strings.Contains(v, "\n")
-	if !newlines {
-		// This string does not contain newlines so we'll generate a regular string literal. Quotes and backslashes
-		// will be escaped in conformance with
-		// https://docs.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/lexical-structure
-		g.Fgen(w, "\"")
-		g.Fgen(w, g.escapeString(v, false, false))
-		g.Fgen(w, "\"")
-	} else {
-		// This string does contain newlines, so we'll generate a verbatim string literal. Quotes will be escaped
-		// in conformance with
-		// https://docs.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/lexical-structure
-		g.Fgen(w, "@\"")
-		g.Fgen(w, g.escapeString(v, true, false))
-		g.Fgen(w, "\"")
-	}
+	g.Fgenf(w, "%s", escapedJavaString(v))
 }
 
 // enumForType returns the underlying *schema.EnumType if t is an enum (possibly wrapped in
@@ -1008,7 +977,7 @@ func (g *generator) genRelativeTraversal(w io.Writer, traversal hcl.Traversal,
 		switch key.Type() {
 		case cty.String:
 			if isMapLikeType(sourceType) {
-				g.Fgenf(w, ".get(\"%s\")", key.AsString())
+				g.Fgenf(w, ".get(%s)", escapedJavaString(key.AsString()))
 			} else {
 				// Match the getter names the SDK generator emits, which escape Java keywords (default -> default_).
 				g.Fgenf(w, ".%s()", names.Ident(key.AsString()).AsProperty().Getter())

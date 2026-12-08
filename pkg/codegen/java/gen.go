@@ -1037,7 +1037,7 @@ func primitiveValue(value interface{}) (string, *TypeShape, error) {
 	case reflect.Float32, reflect.Float64:
 		return strconv.FormatFloat(v.Float(), 'e', -1, 64), &TypeShape{Type: names.Double}, nil
 	case reflect.String:
-		return fmt.Sprintf("%q", v.String()), &TypeShape{Type: names.String}, nil
+		return escapedJavaString(v.String()).String(), &TypeShape{Type: names.String}, nil
 	default:
 		return "", nil, fmt.Errorf("unsupported default value of type %T", value)
 	}
@@ -1280,7 +1280,7 @@ func (mod *modContext) genResource(ctx *classFileContext, r *schema.Resource, ar
 	fprintf(w, "        var defaultOptions = %s.builder()\n", optionsType)
 	fprintf(w, "            .version(%s.getVersion())\n", mod.utilitiesRef(ctx))
 	if url := pkg.PluginDownloadURL; url != "" {
-		fprintf(w, "            .pluginDownloadURL(%q)\n", url)
+		fprintf(w, "            .pluginDownloadURL(%s)\n", escapedJavaString(url))
 	}
 
 	if len(r.Aliases) > 0 {
@@ -1301,7 +1301,7 @@ func (mod *modContext) genResource(ctx *classFileContext, r *schema.Resource, ar
 		fprintf(w, "            .additionalSecretOutputs(%s.of(\n", ctx.ref(names.List))
 		for i, sp := range secretProps {
 			fprintf(w, "                ")
-			fprintf(w, "%q", sp)
+			fprintf(w, "%s", escapedJavaString(sp))
 			isLastElement := i == len(secretProps)-1
 			if isLastElement {
 				fprintf(w, "\n")
@@ -1318,7 +1318,7 @@ func (mod *modContext) genResource(ctx *classFileContext, r *schema.Resource, ar
 		fprintf(w, "            .replaceOnChanges(%s.of(\n", ctx.ref(names.List))
 		for i, p := range replaceOnChangesStrings {
 			fprintf(w, "                ")
-			fprintf(w, "%q", p)
+			fprintf(w, "%s", escapedJavaString(p))
 			isLastElement := i == len(replaceOnChangesStrings)-1
 			if isLastElement {
 				fprintf(w, "\n")
@@ -1739,7 +1739,7 @@ func (mod *modContext) genEnum(ctx *classFileContext, enum *schema.EnumType) err
 			}
 			switch enum.ElementType {
 			case schema.StringType:
-				fprintf(w, "%s%s(%q)%s\n", indent, e.Name, e.Value, separator)
+				fprintf(w, "%s%s(%s)%s\n", indent, e.Name, escapedJavaString(e.Value.(string)), separator)
 			case schema.NumberType:
 				fprintf(w, "%s%s(%f)%s\n", indent, e.Name, e.Value, separator)
 			default:
@@ -1899,7 +1899,8 @@ func (mod *modContext) genConfig(ctx *classFileContext, variables []*schema.Prop
 	fprintf(w, "public final class Config {\n")
 	fprintf(w, "\n")
 	// Create a config bag for the variables to pull from.
-	fprintf(w, "    private static final com.pulumi.Config config = com.pulumi.Config.of(%q);", mod.pkg.Name())
+	fprintf(w, "    private static final com.pulumi.Config config = com.pulumi.Config.of(%s);",
+		escapedJavaString(mod.pkg.Name()))
 	fprintf(w, "\n")
 
 	// Emit an entry for all config variables.
@@ -2021,25 +2022,25 @@ import com.pulumi.deployment.Deployment;
 	public static CompletableFuture<java.lang.String> getPackageRef() {
 		return Deployment.getInstance().registerPackage(
 			// Base provider name
-			"%s",
+			%s,
 			// Base provider version
-			"%s",
+			%s,
 			// Base provider download URL
-			"%s",
+			%s,
 			// Package name
-			"%s",
+			%s,
 			// Package version
 			getVersion(),
 			// Parameter
-			"%s"
+			%s
 		);
 	}
 `,
-					pkg.Parameterization.BasePlugin.Name,
-					pkg.Parameterization.BasePlugin.Version,
-					pkg.PluginDownloadURL,
-					pkg.Name,
-					base64.StdEncoding.EncodeToString(pkg.Parameterization.Parameter),
+					escapedJavaString(pkg.Parameterization.BasePlugin.Name),
+					escapedJavaString(pkg.Parameterization.BasePlugin.Version.String()),
+					escapedJavaString(pkg.PluginDownloadURL),
+					escapedJavaString(pkg.Name),
+					escapedJavaString(base64.StdEncoding.EncodeToString(pkg.Parameterization.Parameter)),
 				)
 			case pkg.ExtensionParameterization != nil:
 				additionalImports = `
@@ -2052,27 +2053,27 @@ import com.pulumi.deployment.Deployment;
 	public static CompletableFuture<java.lang.String> getPackageRef() {
 		return Deployment.getInstance().registerPackage(
 			// Base provider name
-			"%s",
+			%s,
 			// Base provider version
-			"%s",
+			%s,
 			// Base provider download URL
-			"%s",
+			%s,
 			// Package name
-			"%s",
+			%s,
 			// Package version
 			getVersion(),
 			// Parameter
-			"%s",
+			%s,
 			// Extension parameterization
 			true
 		);
 	}
 `,
-					pkg.ExtensionParameterization.BaseProvider.Name,
-					pkg.ExtensionParameterization.BaseProvider.Version,
-					pkg.PluginDownloadURL,
-					pkg.Name,
-					base64.StdEncoding.EncodeToString(pkg.ExtensionParameterization.Parameter),
+					escapedJavaString(pkg.ExtensionParameterization.BaseProvider.Name),
+					escapedJavaString(pkg.ExtensionParameterization.BaseProvider.Version.String()),
+					escapedJavaString(pkg.PluginDownloadURL),
+					escapedJavaString(pkg.Name),
+					escapedJavaString(base64.StdEncoding.EncodeToString(pkg.ExtensionParameterization.Parameter)),
 				)
 			}
 
