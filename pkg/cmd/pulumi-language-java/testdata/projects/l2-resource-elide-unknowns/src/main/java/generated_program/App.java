@@ -41,19 +41,19 @@ public class App {
 
         // Try and use the unknown output as an input to another resource to check that it doesn't cause any issues.
         var res = new com.pulumi.simple.Resource("res", com.pulumi.simple.ResourceArgs.builder()
-            .value(unknown.output().applyValue(_output -> java.util.Objects.equals(_output, "hello")))
+            .value(unknown.output().applyValue(_output -> _output.equals("hello")))
             .build());
 
         var resArray = new com.pulumi.simple.Resource("resArray", com.pulumi.simple.ResourceArgs.builder()
-            .value(complex.outputArray().applyValue(_outputArray -> java.util.Objects.equals(_outputArray.get(0), "hello")))
+            .value(complex.outputArray().applyValue(_outputArray -> _outputArray.get(0).equals("hello")))
             .build());
 
         var resMap = new com.pulumi.simple.Resource("resMap", com.pulumi.simple.ResourceArgs.builder()
-            .value(complex.outputMap().applyValue(_outputMap -> java.util.Objects.equals(_outputMap.get("x"), "hello")))
+            .value(complex.outputMap().applyValue(_outputMap -> _outputMap.get("x").equals("hello")))
             .build());
 
         var resObject = new com.pulumi.simple.Resource("resObject", com.pulumi.simple.ResourceArgs.builder()
-            .value(complex.outputObject().applyValue(_outputObject -> java.util.Objects.equals(_outputObject.output(), "hello")))
+            .value(complex.outputObject().applyValue(_outputObject -> _outputObject.output().equals("hello")))
             .build());
 
         ctx.export("out", unknown.output());

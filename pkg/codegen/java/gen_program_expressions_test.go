@@ -19,14 +19,19 @@ func TestStringEquality(t *testing.T) {
 		op          *hclsyntax.Operation
 		want        string
 	}{
-		{"equal", model.StringType, model.StringType, hclsyntax.OpEqual, "java.util.Objects.equals(left, right)"},
-		{"not equal", model.StringType, model.StringType, hclsyntax.OpNotEqual, "!java.util.Objects.equals(left, right)"},
+		{"equal", model.StringType, model.StringType, hclsyntax.OpEqual, "left.equals(right)"},
+		{"not equal", model.StringType, model.StringType, hclsyntax.OpNotEqual, "!left.equals(right)"},
 		{
 			"optional", model.NewOptionalType(model.StringType), model.StringType,
 			hclsyntax.OpEqual, "java.util.Objects.equals(left, right)",
 		},
 		{"null left", model.NoneType, model.StringType, hclsyntax.OpEqual, "java.util.Objects.equals(left, right)"},
-		{"null right", model.StringType, model.NoneType, hclsyntax.OpNotEqual, "!java.util.Objects.equals(left, right)"},
+		{"null right", model.StringType, model.NoneType, hclsyntax.OpNotEqual, "!left.equals(right)"},
+		{
+			"optional not equal", model.NewOptionalType(model.StringType), model.StringType,
+			hclsyntax.OpNotEqual, "!java.util.Objects.equals(left, right)",
+		},
+		{"dynamic left", model.DynamicType, model.StringType, hclsyntax.OpEqual, "java.util.Objects.equals(left, right)"},
 		{"numbers", model.NumberType, model.NumberType, hclsyntax.OpEqual, "left == right"},
 		{"booleans", model.BoolType, model.BoolType, hclsyntax.OpNotEqual, "left != right"},
 	} {
