@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: Compare generated Java strings by value rather than identity, fixing resource output comparisons.
+time: 2026-12-08T12:02:12.107869+01:00
+custom:
+    PR: "2488"
