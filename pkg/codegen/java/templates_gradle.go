@@ -117,7 +117,7 @@ type gradleTemplateContext struct {
 type gradleTemplateParameterization struct {
 	Name    string
 	Version string
-	Value   string
+	Value   groovyEscapedString
 }
 
 func newGradleTemplateContext(
@@ -144,7 +144,7 @@ func newGradleTemplateContext(
 		ctx.Parameterization = &gradleTemplateParameterization{
 			Name:    ctx.Name,
 			Version: ctx.Version,
-			Value:   base64.StdEncoding.EncodeToString(pkg.Parameterization.Parameter),
+			Value:   groovyEscapedString(base64.StdEncoding.EncodeToString(pkg.Parameterization.Parameter)),
 		}
 
 		ctx.Name = pkg.Parameterization.BasePlugin.Name
@@ -156,7 +156,7 @@ func newGradleTemplateContext(
 		ctx.ExtensionParameterization = &gradleTemplateParameterization{
 			Name:    ctx.Name,
 			Version: ctx.Version,
-			Value:   base64.StdEncoding.EncodeToString(pkg.ExtensionParameterization.Parameter),
+			Value:   groovyEscapedString(base64.StdEncoding.EncodeToString(pkg.ExtensionParameterization.Parameter)),
 		}
 
 		ctx.Name = base.Name
