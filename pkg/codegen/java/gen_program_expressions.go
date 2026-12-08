@@ -119,6 +119,17 @@ func (g *generator) GenAnonymousFunctionExpression(w io.Writer, expr *model.Anon
 }
 
 func (g *generator) GenBinaryOpExpression(w io.Writer, expr *model.BinaryOpExpression) {
+	if (expr.Operation == hclsyntax.OpEqual || expr.Operation == hclsyntax.OpNotEqual) &&
+		(unwrapOptional(expr.LeftOperand.Type()).Equals(model.StringType) ||
+			unwrapOptional(expr.RightOperand.Type()).Equals(model.StringType)) {
+		// Java's == compares string identities, not their values. Objects.equals also handles nulls.
+		if expr.Operation == hclsyntax.OpNotEqual {
+			g.Fgen(w, "!")
+		}
+		g.Fgenf(w, "java.util.Objects.equals(%v, %v)", expr.LeftOperand, expr.RightOperand)
+		return
+	}
+
 	opstr, precedence := "", g.GetPrecedence(expr)
 	switch expr.Operation {
 	case hclsyntax.OpAdd:
