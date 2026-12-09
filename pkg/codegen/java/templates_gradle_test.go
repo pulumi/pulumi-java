@@ -256,3 +256,14 @@ func TestIsPublishedByPulumi(t *testing.T) {
 		assert.Equal(t, tc.expected, result)
 	}
 }
+
+// Regression test for #2474: a BasePackage with a trailing dot (as derived
+// from the schema namespace) must not leak into the Gradle groupId.
+func TestNewGradleTemplateContextGroupIDTrailingDot(t *testing.T) {
+	for _, basePackage := range []string{"com.ns.", "com.ns", "com.ns.."} {
+		pkg, info := eksExample()
+		info.BasePackage = basePackage
+		tctx := newGradleTemplateContext(pkg, info, false /*legacyBuildFiles*/)
+		assert.Equal(t, "com.ns", tctx.GroupID, "basePackage %q", basePackage)
+	}
+}

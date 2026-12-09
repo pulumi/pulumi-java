@@ -250,7 +250,7 @@ func newGradleTemplateContext(
 		ctx.LicenceURL = "http://www.apache.org/licenses/LICENSE-2.0.txt"
 	}
 
-	ctx.GroupID = packageInfo.BasePackage
+	ctx.GroupID = strings.TrimRight(packageInfo.BasePackage, ".")
 	if ctx.GroupID == "" {
 		ctx.GroupID = "com.pulumi"
 	}
