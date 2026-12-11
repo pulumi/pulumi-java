@@ -259,7 +259,6 @@ var expectedFailures = map[string]string{
 	"l3-component-nested":                    "Failure after updating to 3.232",
 	"l2-id-type":                             "Failure after updating to 3.232",
 	"l2-resource-option-replacement-trigger": "Failure after updating to 3.232",
-	"l1-builtin-min-max":                     "Failure after updating to 3.232",
 	"l2-index-mod":                           "Failure after updating to 3.232",
 	"l2-resource-option-hooks":               "Failure after updating to 3.232",
 
