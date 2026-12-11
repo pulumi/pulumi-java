@@ -1207,6 +1207,7 @@ public class com/pulumi/codegen/internal/Serialization {
 
 public class com/pulumi/codegen/internal/Strings {
 	public fun <init> ()V
+	public static fun computeSHA1 (Ljava/lang/String;)Ljava/lang/String;
 	public static fun length (Ljava/lang/String;)I
 }
 

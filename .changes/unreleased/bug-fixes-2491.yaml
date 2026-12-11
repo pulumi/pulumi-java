@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: Fix l1-builtin-sha1 by emitting a computeSHA1 helper import for PCL's sha1() builtin
+time: 2026-12-11T00:00:00.000000+00:00
+custom:
+  PR: "2491"
