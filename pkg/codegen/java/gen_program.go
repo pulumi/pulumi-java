@@ -941,6 +941,8 @@ func (g *generator) genPreamble(w io.Writer, nodes []pcl.Node) {
 			functionImports.Add("static com.pulumi.codegen.internal.Serialization.*")
 		case "readDir":
 			functionImports.Add("static com.pulumi.codegen.internal.Files.readDir")
+		case "sha1":
+			functionImports.Add("static com.pulumi.codegen.internal.Strings.computeSHA1")
 		case "fileAsset":
 			functionImports.Add("com.pulumi.asset.FileAsset")
 		case "fileArchive":
