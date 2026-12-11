@@ -46,6 +46,7 @@ All commands assume you're at the repo root.
 - **Single template:** `mise exec -- make test_template.<name>` (e.g. `make test_template.java-gradle`)
 - **Java SDK unit tests:** `cd sdk/java && mise exec -- gradle --console=plain build`
 - **Java SDK all tests:** `cd sdk/java && mise exec -- gradle --console=plain build testAll`
+- **Update Java SDK public API file:** `cd sdk/java && mise exec -- make update_api`
 - **Tidy Go modules:** `mise exec -- make tidy`
 - **Borrow schemas from submodule:** `mise exec -- make borrow_schemas`
 - **Changelog entry:** `mise exec -- make changelog` (interactive)
@@ -82,7 +83,7 @@ All commands assume you're at the repo root.
 
 - Any `.go` file in `pkg/` → `mise exec -- make lint && mise exec -- make test_go`
 - `pkg/codegen/java/*.go` → `mise exec -- make lint && mise exec -- make codegen_tests` (update golden files if intentional: `mise exec -- make codegen_tests_update`)
-- Java SDK source in `sdk/java/` → `cd sdk/java && mise exec -- gradle --console=plain build`
+- Java SDK source in `sdk/java/` → `cd sdk/java && mise exec -- gradle --console=plain build && mise exec -- make update_api`. If `sdk/java/pulumi/api/pulumi.api` changes, the change alters the public API: commit the file.
 - `go.mod` or `go.sum` in any module → `mise exec -- make tidy`
 - Test projects in `testdata/projects/` → `mise exec -- make test_go`
 - Integration test code → `mise exec -- make test_integrations`

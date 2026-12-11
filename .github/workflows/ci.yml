@@ -168,6 +168,14 @@ jobs:
       - name: Build and test Pulumi Java SDK
         run: |
           cd sdk/java && gradle build testAll
+      - name: Check the public API of the Pulumi Java SDK
+        run: |
+          cd sdk/java && gradle :pulumi:updateLegacyAbi
+          if [ -n "$(git status --porcelain -- pulumi/api)" ]; then
+            git diff -- pulumi/api
+            echo "::error::The public API changed. Run 'make update_api' in sdk/java and commit pulumi/api/pulumi.api."
+            exit 1
+          fi
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v5
         with:
