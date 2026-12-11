@@ -558,6 +558,17 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 	case "sha1":
 		// Assuming the existence of the following helper method located earlier in the preamble
 		g.Fgenf(w, "computeSHA1(%v)", expr.Args[0])
+	case "max", "min":
+		if expr.ExpandFinal {
+			g.genNYI(w, "call %v with an expanded argument", expr.Name)
+			return
+		}
+		// Math.max and Math.min take exactly two arguments, so nest the calls for more arguments.
+		last := len(expr.Args) - 1
+		for _, arg := range expr.Args[:last] {
+			g.Fgenf(w, "Math.%s(%v, ", expr.Name, arg)
+		}
+		g.Fgenf(w, "%v%s", expr.Args[last], strings.Repeat(")", last))
 	case "stack":
 		g.Fgen(w, "Deployment.getInstance().getStackName()")
 	case "project":
