@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: Parenthesize a conditional used as the condition of a conditional in Java programgen
+time: 2026-12-11T00:00:00.000000+00:00
+custom:
+  PR: "2495"
