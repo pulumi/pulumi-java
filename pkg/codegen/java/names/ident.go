@@ -52,7 +52,7 @@ func isReservedResourceMethod(s string) bool {
 	switch s {
 	// These names conflict with methods on Resource.
 	case "getResourceType", "getResourceName", "getChildResources", "getUrn", "getId",
-		"pulumiResourceType", "pulumiResourceName", "pulumiChildResources", "urn", "id":
+		"pulumiResourceType", "pulumiResourceName", "pulumiChildResources", "urn":
 		return true
 	default:
 		return isReservedMethod(s)
@@ -151,10 +151,11 @@ func (id Property) Getter() string {
 	return id.Field()
 }
 
-// ResourceGetter returns a name of a Java Pulumi Resource getter for this property.
-func (id Property) ResourceGetter() string {
+// ResourceGetter returns a name of a Java Pulumi Resource getter for this property. Only CustomResource has id(), so
+// "id" is reserved only on custom resources.
+func (id Property) ResourceGetter(custom bool) string {
 	name := id.Getter()
-	if isReservedResourceMethod(name) {
+	if isReservedResourceMethod(name) || (custom && name == "id") {
 		return name + "_"
 	}
 	return name
