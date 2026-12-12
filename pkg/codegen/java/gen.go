@@ -1140,7 +1140,7 @@ func (mod *modContext) genResource(ctx *classFileContext, r *schema.Resource, ar
 
 		// Add getter
 		getterType := outputParameterType
-		getterName := names.Ident(prop.Name).AsProperty().ResourceGetter()
+		getterName := names.Ident(prop.Name).AsProperty().ResourceGetter(!r.IsComponent)
 
 		// Prefer to surface non-required properties as `Output<Optional<T>>` rather than
 		// `Output</* Nullable */ T>` through the getter.

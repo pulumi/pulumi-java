@@ -2,7 +2,10 @@
 
 package names
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 func TestMakeSafeEnumName(t *testing.T) {
 	tests := []struct {
@@ -80,19 +83,23 @@ func TestProperty_Getter(t *testing.T) {
 func TestProperty_ResourceGetter(t *testing.T) {
 	tests := []struct {
 		input    string
+		custom   bool
 		expected string
 	}{
-		{"JSONPath", "JSONPath"},
-		{"notify", "notify_"},
-		{"wait", "wait_"},
-		{"builder", "builder_"},
-		{"getId", "getId_"},
-		{"getResourceName", "getResourceName_"},
+		{"JSONPath", true, "JSONPath"},
+		{"notify", true, "notify_"},
+		{"wait", true, "wait_"},
+		{"builder", true, "builder_"},
+		{"getId", true, "getId_"},
+		{"getResourceName", true, "getResourceName_"},
+		{"id", true, "id_"},
+		{"id", false, "id"},
+		{"urn", false, "urn_"},
 	}
 	for _, tt := range tests {
-		t.Run(tt.input, func(t *testing.T) {
-			if got := Ident(tt.input).AsProperty().ResourceGetter(); got != tt.expected {
-				t.Errorf("Ident.AsProperty().ResourceGetter() = %v, want %v", got, tt.expected)
+		t.Run(fmt.Sprintf("%s/custom=%v", tt.input, tt.custom), func(t *testing.T) {
+			if got := Ident(tt.input).AsProperty().ResourceGetter(tt.custom); got != tt.expected {
+				t.Errorf("Ident.AsProperty().ResourceGetter(%v) = %v, want %v", tt.custom, got, tt.expected)
 			}
 		})
 	}
