@@ -1656,16 +1656,17 @@ func (g *generator) isFunctionInvoke(localVariable *pcl.LocalVariable) (*schema.
 func (g *generator) genLocalVariable(w io.Writer, localVariable *pcl.LocalVariable) {
 	g.genTrivia(w, localVariable.Definition.Tokens.Name)
 	variableName := localVariable.Name()
+	declaredName := names.MakeValidIdentifier(variableName)
 	functionSchema, isInvokeCall := g.isFunctionInvoke(localVariable)
 	g.genIndent(w)
 	if isInvokeCall {
 		g.functionInvokes[variableName] = functionSchema
 		invokeCall := localVariable.Definition.Value.(*model.FunctionCallExpression)
 		functionDefinitionWithApplies := g.lowerExpression(invokeCall, invokeCall.Signature.ReturnType)
-		g.Fgenf(w, "final var %s = %v;\n", variableName, functionDefinitionWithApplies)
+		g.Fgenf(w, "final var %s = %v;\n", declaredName, functionDefinitionWithApplies)
 	} else {
 		variable := localVariable.Definition.Value
-		g.Fgenf(w, "final var %s = %v;\n", variableName, g.lowerExpression(variable, variable.Type()))
+		g.Fgenf(w, "final var %s = %v;\n", declaredName, g.lowerExpression(variable, variable.Type()))
 	}
 	g.genNewline(w)
 }
