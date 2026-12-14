@@ -1167,16 +1167,23 @@ func (g *generator) GenTupleConsExpression(w io.Writer, expr *model.TupleConsExp
 		g.Fgen(w, "Arrays.asList(")
 	}
 
+	nullCast := "(Object) null"
+	if g.currentResourcePropertyType == nil {
+		if elementType := tupleElementTypeName(expr); elementType != "" {
+			nullCast = "(" + elementType + ") null"
+		}
+	}
+
 	// Generate each element against the array's element type, so that an
 	// element is typed the same way a scalar property would be (for example,
 	// a string literal in a list of enums becomes the enum member).
 	genElement := func(w io.Writer, value model.Expression) {
-		g.genNullableTupleElement(w, value)
+		g.genNullableTupleElement(w, value, nullCast)
 	}
 	if arrayType, ok := codegen.UnwrapType(g.currentResourcePropertyType).(*schema.ArrayType); ok {
 		genElement = func(w io.Writer, value model.Expression) {
 			g.typedObjectExprScope(codegen.UnwrapType(arrayType.ElementType), func() {
-				g.genNullableTupleElement(w, value)
+				g.genNullableTupleElement(w, value, nullCast)
 			})
 		}
 	}
@@ -1214,14 +1221,45 @@ func (g *generator) GenTupleConsExpression(w io.Writer, expr *model.TupleConsExp
 	closeList()
 }
 
-// genNullableTupleElement generates a tuple element, casting null literals to Object
-// to avoid ambiguity with varargs in Arrays.asList().
-func (g *generator) genNullableTupleElement(w io.Writer, expr model.Expression) {
+// genNullableTupleElement generates a tuple element, casting null literals with
+// nullCast to avoid ambiguity with varargs in Arrays.asList() and to type the list.
+func (g *generator) genNullableTupleElement(w io.Writer, expr model.Expression, nullCast string) {
 	if lit, ok := expr.(*model.LiteralValueExpression); ok && lit.Value.IsNull() {
-		g.Fgen(w, "(Object) null")
+		g.Fgen(w, nullCast)
 	} else {
 		g.Fgenf(w, "%.v", expr)
 	}
+}
+
+func tupleElementTypeName(expr *model.TupleConsExpression) string {
+	typeName := ""
+	for _, element := range expr.Expressions {
+		if lit, ok := element.(*model.LiteralValueExpression); ok && lit.Value.IsNull() {
+			continue
+		}
+		elementType := model.ResolveOutputs(element.Type())
+		if constType, ok := elementType.(*model.ConstType); ok {
+			elementType = constType.Type
+		}
+		if !isScalarType(elementType) {
+			return ""
+		}
+		name := javaErasedTypeName(elementType)
+		if typeName == "" {
+			typeName = name
+		} else if typeName != name {
+			return ""
+		}
+	}
+	return typeName
+}
+
+func isScalarType(t model.Type) bool {
+	switch unwrapOptional(t) {
+	case model.BoolType, model.IntType, model.NumberType, model.StringType:
+		return true
+	}
+	return false
 }
 
 func (g *generator) GenUnaryOpExpression(w io.Writer, expr *model.UnaryOpExpression) {
