@@ -49,7 +49,51 @@ All commands assume you're at the repo root.
 - **Update Java SDK public API file:** `cd sdk/java && mise exec -- make update_api`
 - **Tidy Go modules:** `mise exec -- make tidy`
 - **Borrow schemas from submodule:** `mise exec -- make borrow_schemas`
-- **Changelog entry:** `mise exec -- make changelog` (interactive)
+- **Changelog entry:** `mise exec -- changie new` (see next section)
+
+## Changelog
+
+To run `changie`, use:
+
+```sh
+mise exec -- changie new \
+    --interactive=false \
+    --kind [improvements | bug-fixes] \
+    --component [sdk | runtime | codegen | language] \
+    --custom PR=<pull request number> \
+    --body <message>
+```
+
+### Message guidelines
+
+In addition to the changelog messages guidelines in CONTRIBUTING.md, changelog messages should NOT:
+
+- Include an example in the changelog message
+- Explain why something used to not work
+
+DO NOT write:
+
+```
+Fix Java SDKs for packages with a dash in their name, such as `static-page-component`, not compiling
+```
+
+INSTEAD write:
+
+```
+Fix Java SDKs for packages with a dash in their name not compiling
+```
+
+DO NOT write:
+
+```
+Fix Java SDKs for packages with a dash in their name failing to compile because their package names used the dashed name instead of the generated directory
+```
+
+INSTEAD write:
+
+```
+Fix Java SDKs for packages with a dash in their name failing to compile
+```
 
 ## Key invariants
 
@@ -58,7 +102,7 @@ All commands assume you're at the repo root.
 - Java toolchain targets JDK 11 (not 17) — see `sdk/java/pulumi/build.gradle`.
 - SDK version comes from `PULUMI_JAVA_SDK_VERSION` env var (defaults to `0.0.1` locally).
 - Golden file tests in `pkg/codegen/testing/test/testdata/` verify codegen output stability. Update with `PULUMI_ACCEPT=true`.
-- Changelog entries are required for most PRs. Run `mise exec -- make changelog` to create one. The `Dependencies` kind is reserved for automated Renovate updates: a `postUpgradeTasks` hook runs `make renovate` (see `scripts/renovate-changelog.sh`), so those fragments carry no PR number.
+- Changelog entries are required for most PRs. Try to keep changelog entries to one sentence and focus on user-visible changes. Do not include implementation details. Write them in the active imperative form ("Fix ...", "Add ...", not "Fixes ..." or "Added ..."). Do not end changelog entries with punctuation. The `Dependencies` kind is reserved for automated Renovate updates: a `postUpgradeTasks` hook runs `make renovate` (see `scripts/renovate-changelog.sh`), so those fragments carry no PR number.
 - Two things named "codegen": `pkg/codegen/java/` is the Go generator; `sdk/java/.../com/pulumi/codegen/` is Java runtime helpers used by generated code.
 
 ## Forbidden actions
