@@ -189,7 +189,6 @@ var expectedFailures = map[string]string{
 	"l3-range-resource-output-traversal":     "https://github.com/pulumi/pulumi-java/issues/1997",
 	"l2-resource-option-plugin-download-url": "https://github.com/pulumi/pulumi-java/issues/1999",
 	"l2-resource-option-env-var-mappings":    "https://github.com/pulumi/pulumi-java/issues/2006",
-	"l1-elide-index":                         "https://github.com/pulumi/pulumi-java/issues/2017",
 	"l2-elide-index":                         "https://github.com/pulumi/pulumi-java/issues/2016",
 	"l2-enum":                                "https://github.com/pulumi/pulumi-java/issues/2018",
 	"l2-module-format":                       "https://github.com/pulumi/pulumi-java/issues/2019",
