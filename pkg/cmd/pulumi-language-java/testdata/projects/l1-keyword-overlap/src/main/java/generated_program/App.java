@@ -3,8 +3,8 @@ package generated_program;
 import com.pulumi.Context;
 import com.pulumi.Pulumi;
 import com.pulumi.core.Output;
-import java.util.List;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Map;
 import java.io.File;
 import java.nio.file.Files;
@@ -17,11 +17,11 @@ public class App {
 
     public static void stack(Context ctx) {
         // Keywords in various languages should be renamed and work.
-        final var class = "class_output_string";
+        final var class_ = "class_output_string";
 
         final var export = "export_output_string";
 
-        final var import = "import_output_string";
+        final var import_ = "import_output_string";
 
         final var mod = "mod_output_string";
 
@@ -29,9 +29,9 @@ public class App {
 
         final var self = "self_output_string";
 
-        final var this = "this_output_string";
+        final var this_ = "this_output_string";
 
-        final var if = "if_output_string";
+        final var if_ = "if_output_string";
 
         ctx.export("class", class_);
         ctx.export("export", export);
