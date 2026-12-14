@@ -1656,9 +1656,6 @@ func (g *generator) isFunctionInvoke(localVariable *pcl.LocalVariable) (*schema.
 func (g *generator) genLocalVariable(w io.Writer, localVariable *pcl.LocalVariable) {
 	g.genTrivia(w, localVariable.Definition.Tokens.Name)
 	variableName := localVariable.Name()
-	// References to this variable are emitted via GenScopeTraversalExpression, which escapes Java
-	// reserved words (e.g. "class" -> "class_"). The declaration must use the same escaped name so
-	// that the generated program compiles.
 	declaredName := names.MakeValidIdentifier(variableName)
 	functionSchema, isInvokeCall := g.isFunctionInvoke(localVariable)
 	g.genIndent(w)
