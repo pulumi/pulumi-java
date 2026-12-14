@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: Support the `element` and `singleOrNone` list builtins in Java programgen
+time: 2026-12-14T23:07:06.609651329Z
+custom:
+    PR: "2521"

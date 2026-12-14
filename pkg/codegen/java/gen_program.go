@@ -949,6 +949,8 @@ func (g *generator) genPreamble(w io.Writer, nodes []pcl.Node) {
 			functionImports.Add("static com.pulumi.codegen.internal.Files.fileBase64Sha256")
 		case "sha1":
 			functionImports.Add("static com.pulumi.codegen.internal.Strings.computeSHA1")
+		case "singleOrNone":
+			functionImports.Add("static com.pulumi.codegen.internal.Lists.singleOrNone")
 		case "fileAsset":
 			functionImports.Add("com.pulumi.asset.FileAsset")
 		case "fileArchive":

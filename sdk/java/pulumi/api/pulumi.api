@@ -1199,6 +1199,11 @@ public class com/pulumi/codegen/internal/KeyedValue {
 	public fun value ()Ljava/lang/Object;
 }
 
+public class com/pulumi/codegen/internal/Lists {
+	public fun <init> ()V
+	public static fun singleOrNone (Ljava/util/List;)Ljava/lang/Object;
+}
+
 public class com/pulumi/codegen/internal/Serialization {
 	public fun <init> ()V
 	public static fun jsonArray ([Ljava/lang/Object;)[Ljava/lang/Object;
