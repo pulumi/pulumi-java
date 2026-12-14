@@ -93,7 +93,7 @@ jobs:
           distribution: 'temurin'
           cache: 'gradle'
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: stable
           check-latest: true
@@ -222,7 +222,7 @@ jobs:
           distribution: 'temurin'
           cache: 'gradle'
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: stable
           check-latest: true
@@ -311,7 +311,7 @@ jobs:
           distribution: 'temurin'
           cache: 'gradle'
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: stable
           check-latest: true
@@ -382,7 +382,7 @@ jobs:
           ref: ${{ env.PR_COMMIT_SHA }}
           submodules: recursive
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           # Match the module's Go version because the pinned golangci-lint
           # may not support the latest stable Go release
@@ -439,7 +439,7 @@ jobs:
         with:
           gradle-version: 8.14.1
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: stable
           check-latest: true
@@ -526,7 +526,7 @@ jobs:
         with:
           gradle-version: 8.14.1
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: stable
           check-latest: true
