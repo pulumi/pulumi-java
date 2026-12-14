@@ -77,7 +77,7 @@ def genPulumiResources = tasks.register('genPulumiResources') {
             parameterization {
                 name "goodbye"
                 version resolvedVersion
-                value "R29vZGJ5ZQ=="
+                value 'R29vZGJ5ZQ=='
             }
         }
         def infoJson = builder.toPrettyString()
@@ -103,7 +103,7 @@ publishing {
                 inceptionYear = ""
                 name = ""
                 packaging = "jar"
-                description = " "
+                description = $/ /$
 
                 url = "https://example.com"
 

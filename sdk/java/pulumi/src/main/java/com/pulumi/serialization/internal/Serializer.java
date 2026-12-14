@@ -1,5 +1,6 @@
 package com.pulumi.serialization.internal;
 
+import com.google.common.collect.ImmutableSet;
 import com.google.gson.JsonElement;
 import com.google.protobuf.ListValue;
 import com.google.protobuf.NullValue;
@@ -30,13 +31,13 @@ import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 import static com.pulumi.core.internal.CompletableFutures.ignoreNullMapValues;
@@ -53,9 +54,26 @@ public class Serializer {
 
     private final Log log;
 
+    @Nullable
+    private final Function<ImmutableSet<Resource>, CompletableFuture<ImmutableSet<String>>> outputValueDependencyUrns;
+
     public Serializer(Log log) {
+        this(log, null);
+    }
+
+    /**
+     * @param outputValueDependencyUrns if not null, the serializer keeps an {@link Output} that is unknown,
+     *                                  secret or has dependencies as an output value. The function resolves
+     *                                  the resources of the output to the URNs of its dependencies.
+     */
+    public Serializer(
+            Log log,
+            @Nullable Function<ImmutableSet<Resource>, CompletableFuture<ImmutableSet<String>>> outputValueDependencyUrns
+    ) {
         this.log = requireNonNull(log);
-        this.dependentResources = new HashSet<>();
+        // Outputs nested in one property can resolve on different threads, and each one adds its resources.
+        this.dependentResources = ConcurrentHashMap.newKeySet();
+        this.outputValueDependencyUrns = outputValueDependencyUrns;
     }
 
     /**
@@ -112,6 +130,15 @@ public class Serializer {
      * No other result type are allowed to be returned.
      */
     public CompletableFuture</* @Nullable */ Object> serializeAsync(String ctx, @Nullable Object prop, boolean keepResources) {
+        return serializeAsync(ctx, prop, keepResources, true);
+    }
+
+    /**
+     * @param keepOutputValues if false, never keep an {@link Output} as an output value. The engine requires the
+     *                         {@code id} and {@code urn} of a resource reference to be plain strings.
+     */
+    private CompletableFuture</* @Nullable */ Object> serializeAsync(
+            String ctx, @Nullable Object prop, boolean keepResources, boolean keepOutputValues) {
         requireNonNull(ctx);
 
         // IMPORTANT:
@@ -127,7 +154,7 @@ public class Serializer {
         }
 
         if (prop instanceof Optional) {
-            //noinspection unchecked
+            @SuppressWarnings("unchecked")
             var optional = (Optional<Object>) prop;
             log.excessive(String.format("Serialize property[%s]: Recursion into Optional", ctx));
 
@@ -152,7 +179,7 @@ public class Serializer {
         }
 
         if (prop instanceof Either) {
-            //noinspection unchecked
+            @SuppressWarnings("unchecked")
             var either = (Either<Object, Object>) prop;
             log.excessive(String.format("Serialize property[%s]: Recursion into Either", ctx));
 
@@ -167,7 +194,7 @@ public class Serializer {
         }
 
         if (prop instanceof Output) {
-            //noinspection unchecked
+            @SuppressWarnings("unchecked")
             var output = (Output<Object>) prop;
             log.excessive(String.format("Serialize property[%s]: Recursion into InputOutput", ctx));
 
@@ -182,21 +209,31 @@ public class Serializer {
                         var isKnown = data.isKnown();
                         var isSecret = data.isSecret();
 
-                        if (!isKnown) {
-                            return CompletableFuture.completedFuture(Constants.UnknownValue);
-                        }
-
-                        if (isSecret) {
-                            return serializeAsync(String.format("%s.id", ctx), data.getValueNullable(), keepResources).thenApply(
-                                    /* @Nullable */ value -> {
-                                        var result = new HashMap<String, /* @Nullable */ Object>();
-                                        result.put(Constants.SpecialSigKey, Constants.SpecialSecretSig);
-                                        result.put(Constants.SecretValueName, value);
-                                        return result;
-                                    }
+                        // The secret marker must survive an unknown value: stack outputs and
+                        // schema-secret outputs rely on it during preview.
+                        var value = isKnown
+                                ? serializeAsync(String.format("%s.id", ctx), data.getValueNullable(), keepResources)
+                                : CompletableFuture.completedFuture((Object) Constants.UnknownValue);
+                        // A known, non-secret output without dependencies is equivalent to its plain value.
+                        var resources = data.getResources();
+                        if (keepOutputValues && this.outputValueDependencyUrns != null && (!isKnown || isSecret || !resources.isEmpty())) {
+                            return value.thenCompose(
+                                    /* @Nullable */ v -> this.outputValueDependencyUrns.apply(resources).thenApply(
+                                            urns -> createOutputValue(isKnown, v, isSecret, urns)
+                                    )
                             );
                         }
-                        return serializeAsync(String.format("%s.id", ctx), data.getValueNullable(), keepResources);
+                        if (!isSecret) {
+                            return value;
+                        }
+                        return value.thenApply(
+                                /* @Nullable */ v -> {
+                                    var result = new HashMap<String, /* @Nullable */ Object>();
+                                    result.put(Constants.SpecialSigKey, Constants.SpecialSecretSig);
+                                    result.put(Constants.SecretValueName, v);
+                                    return result;
+                                }
+                        );
                     }
             );
         }
@@ -208,11 +245,11 @@ public class Serializer {
 
             this.dependentResources.add(customResource);
 
-            return serializeAsync(String.format("%s.id", ctx), customResource.id(), keepResources).thenCompose(
+            return serializeAsync(String.format("%s.id", ctx), customResource.id(), keepResources, false).thenCompose(
                     /* @Nullable */ id -> {
                         if (keepResources) {
                             //noinspection ConstantConditions
-                            return serializeAsync(String.format("%s.urn", ctx), customResource.urn(), keepResources).thenApply(
+                            return serializeAsync(String.format("%s.urn", ctx), customResource.urn(), keepResources, false).thenApply(
                                     /* @Nullable */ urn -> {
                                         var result = new HashMap<String, /* @Nullable */ Object>();
                                         result.put(Constants.SpecialSigKey, Constants.SpecialResourceSig);
@@ -248,7 +285,7 @@ public class Serializer {
             // deadlocks.
             log.excessive(String.format("Serialize property[%s]: Encountered ComponentResource", ctx));
 
-            return serializeAsync(String.format("%s.urn", ctx), componentResource.urn(), keepResources).thenApply(
+            return serializeAsync(String.format("%s.urn", ctx), componentResource.urn(), keepResources, false).thenApply(
                     /* @Nullable */ urn -> {
                         if (keepResources) {
                             var result = new HashMap<String, /* @Nullable */ Object>();
@@ -262,14 +299,14 @@ public class Serializer {
         }
 
         if (prop instanceof Map) {
-            //noinspection unchecked
+            @SuppressWarnings("unchecked")
             var map = (Map<Object, /* @Nullable */ Object>) prop;
             //noinspection RedundantCast
             return serializeMapAsync(ctx, map, keepResources).thenApply(m -> (Object) m);
         }
 
         if (prop instanceof List) {
-            //noinspection unchecked
+            @SuppressWarnings("unchecked")
             var list = (List</* @Nullable */ Object>) prop;
             //noinspection RedundantCast
             return serializeListAsync(ctx, list, keepResources).thenApply(l -> (Object) l);
@@ -282,6 +319,8 @@ public class Serializer {
                 var value = converter.invoke(prop);
                 if (value instanceof Double || value instanceof String) {
                     return CompletableFuture.completedFuture(value);
+                } else if (value instanceof Integer) {
+                    return CompletableFuture.completedFuture((double) ((Integer) value).intValue());
                 } else {
                     throw new UnsupportedOperationException(
                             String.format(
@@ -412,6 +451,23 @@ public class Serializer {
         );
     }
 
+    private static Map<String, /* @Nullable */ Object> createOutputValue(
+            boolean isKnown, @Nullable Object value, boolean isSecret, ImmutableSet<String> dependencyUrns
+    ) {
+        var result = new HashMap<String, /* @Nullable */ Object>();
+        result.put(Constants.SpecialSigKey, Constants.SpecialOutputSig);
+        if (isKnown) {
+            result.put(Constants.SecretValueName, value);
+        }
+        if (isSecret) {
+            result.put(Constants.SecretName, true);
+        }
+        if (!dependencyUrns.isEmpty()) {
+            result.put(Constants.DependenciesName, dependencyUrns.stream().sorted().collect(toList()));
+        }
+        return result;
+    }
+
     /**
      * Given a @see {@link Map} produced by @see #serializeAsync
      * produces the equivalent @see {@link Struct} that can be passed to the Pulumi engine.
@@ -447,8 +503,9 @@ public class Serializer {
             return builder.setStringValue((String) value).build();
         }
         if (value instanceof List) {
-            //noinspection unchecked
-            var list = ((List<Object>) value).stream()
+            @SuppressWarnings("unchecked")
+            var listValue = (List<Object>) value;
+            var list = listValue.stream()
                     .map(Serializer::createValue)
                     .collect(collectingAndThen(toList(),
                             l -> ListValue.newBuilder().addAllValues(l))

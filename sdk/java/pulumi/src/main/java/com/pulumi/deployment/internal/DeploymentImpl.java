@@ -52,9 +52,12 @@ import com.pulumi.serialization.internal.JsonFormatter;
 import com.pulumi.serialization.internal.PropertiesSerializer;
 import com.pulumi.serialization.internal.PropertiesSerializer.SerializationResult;
 import com.pulumi.serialization.internal.Structs;
+import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
 import pulumirpc.AliasOuterClass.Alias;
 import pulumirpc.EngineOuterClass.LogRequest;
 import pulumirpc.EngineOuterClass.LogSeverity;
+import pulumirpc.EngineOuterClass.RequirePulumiVersionRequest;
 import pulumirpc.Resource.Parameterization;
 import pulumirpc.Resource.ReadResourceRequest;
 import pulumirpc.Resource.RegisterPackageRequest;
@@ -82,6 +85,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
@@ -190,8 +195,38 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
     }
 
     @Override
+    @Nonnull
+    public String getRootDirectory() {
+        return this.state.rootDirectory;
+    }
+
+    @Override
     public boolean isDryRun() {
         return this.state.isDryRun;
+    }
+
+    @Override
+    public void requirePulumiVersion(String range) {
+        var request = RequirePulumiVersionRequest.newBuilder()
+                .setPulumiVersionRange(range)
+                .build();
+        try {
+            this.state.engine.requirePulumiVersionAsync(request).join();
+        } catch (Exception e) {
+            Throwable cause = e;
+            if (e.getCause() != null) {
+                cause = e.getCause();
+            }
+            if (cause instanceof StatusRuntimeException) {
+                StatusRuntimeException sre = (StatusRuntimeException) cause;
+                if (sre.getStatus().getCode() == Status.Code.UNIMPLEMENTED) {
+                    throw new RuntimeException(
+                            "The installed version of the CLI does not support the `RequirePulumiVersion` RPC. Please upgrade the Pulumi CLI.");
+                }
+                throw new RuntimeException(sre.getStatus().getDescription(), sre);
+            }
+            throw new RuntimeException(cause);
+        }
     }
 
     @Override
@@ -272,6 +307,11 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
         @InternalUse
         CompletableFuture<Boolean> monitorSupportsParameterization() {
             return monitorSupportsFeature("parameterization");
+        }
+
+        @InternalUse
+        CompletableFuture<Boolean> monitorSupportsOutputValues() {
+            return monitorSupportsFeature("outputValues");
         }
     }
 
@@ -729,6 +769,8 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
     }
 
     private static class InvokeException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
         public InvokeException(String message) {
             super(message);
         }
@@ -921,6 +963,8 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
     }
 
     private static class CallException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
         public CallException(String message) {
             super(message);
         }
@@ -935,27 +979,49 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
             String packageVersion,
             String base64Parameter
     ) {
-        return this.featureSupport.monitorSupportsParameterization().thenCompose(supportsParameterization -> {
-            if (!supportsParameterization) {
-                throw new UnsupportedOperationException("The Pulumi CLI does not support parameterization. Please update the Pulumi CLI.");
-            }
+        return registerPackage(baseProviderName, baseProviderVersion, baseProviderDownloadUrl,
+                packageName, packageVersion, base64Parameter, false);
+    }
 
-            var request = RegisterPackageRequest.newBuilder()
-                    .setName(baseProviderName)
-                    .setVersion(baseProviderVersion)
-                    .setDownloadUrl(baseProviderDownloadUrl)
-                    .setParameterization(
-                            Parameterization.newBuilder()
-                                    .setName(packageName)
-                                    .setVersion(packageVersion)
-                                    .setValue(ByteString.copyFrom(Base64.getDecoder().decode(base64Parameter)))
-                                    .build()
-                    )
-                    .build();
+    @Override
+    public CompletableFuture<String> registerPackage(
+            String baseProviderName,
+            String baseProviderVersion,
+            String baseProviderDownloadUrl,
+            String packageName,
+            String packageVersion,
+            String base64Parameter,
+            boolean extension
+    ) {
+        var cacheKey = String.join("\0", baseProviderName, baseProviderVersion,
+                baseProviderDownloadUrl, packageName, packageVersion, base64Parameter,
+                Boolean.toString(extension));
+        return this.state.packageRefCache.computeIfAbsent(cacheKey, __ ->
+                this.featureSupport.monitorSupportsParameterization().thenCompose(supportsParameterization -> {
+                    if (!supportsParameterization) {
+                        throw new UnsupportedOperationException("The Pulumi CLI does not support parameterization. Please update the Pulumi CLI.");
+                    }
 
-            return this.state.monitor.registerPackageAsync(request)
-                    .thenApply(response -> response.getRef());
-        });
+                    var parameterization = Parameterization.newBuilder()
+                            .setName(packageName)
+                            .setVersion(packageVersion)
+                            .setValue(ByteString.copyFrom(Base64.getDecoder().decode(base64Parameter)))
+                            .build();
+
+                    var builder = RegisterPackageRequest.newBuilder()
+                            .setName(baseProviderName)
+                            .setVersion(baseProviderVersion)
+                            .setDownloadUrl(baseProviderDownloadUrl);
+                    if (extension) {
+                        builder.setExtension(parameterization);
+                    } else {
+                        builder.setParameterization(parameterization);
+                    }
+
+                    return this.state.monitor.registerPackageAsync(builder.build())
+                            .thenApply(response -> response.getRef());
+                })
+        );
     }
 
     private static final class Prepare {
@@ -984,9 +1050,14 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
             return gatherExplicitDependenciesAsync(options.getDependsOn())
                     .thenApply(ImmutableSet::copyOf)
                     .thenCompose(explicitDirectDependencies -> {
+                        var explicitDirectDependenciesWithReplace = ImmutableSet.<Resource>builder()
+                                .addAll(explicitDirectDependencies)
+                                .addAll(options.getReplaceWith())
+                                .build();
+
                         log.excessive(
                                 "Gathered explicit dependencies: t=%s, name=%s, custom=%s, remote=%s, explicitDirectDependencies=%S",
-                                type, name, custom, remote, explicitDirectDependencies
+                                type, name, custom, remote, explicitDirectDependenciesWithReplace
                         );
 
                         // Serialize out all our props to their final values. In doing so, we'll also collect all
@@ -994,7 +1065,7 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
                         log.excessive("Serializing properties: t=%s, name=%s, custom=%s, remote=%s", type, name, custom, remote);
                         return Internal.from(args).toMapAsync(this.log).thenCompose(
                                 props -> this.featureSupport.monitorSupportsResourceReferences().thenCompose(
-                                        supportsResourceReferences -> serialization.serializeResourcePropertiesAsync(label, props, supportsResourceReferences).thenCompose(
+                                        supportsResourceReferences -> serializeResourcePropertiesAsync(label, props, remote, supportsResourceReferences).thenCompose(
                                                 serializationResult -> {
                                                     var serializedProps = serializationResult.serialized;
                                                     var propertyToDirectDependencies = serializationResult.propertyToDependentResources;
@@ -1051,7 +1122,7 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
 
                                                                                 // The list of all dependencies (implicit or explicit).
                                                                                 var allTransitiveDependencyUrns =
-                                                                                        CompletableFutures.builder(getAllTransitivelyReferencedResourceUrnsAsync(explicitDirectDependencies));
+                                                                                        CompletableFutures.builder(getAllTransitivelyReferencedResourceUrnsAsync(explicitDirectDependenciesWithReplace));
 
                                                                                 var propertyToDirectDependencyUrnFutures = new HashMap<String, CompletableFuture<ImmutableSet<String>>>();
                                                                                 for (var entry : propertyToDirectDependencies.entrySet()) {
@@ -1072,19 +1143,62 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
                                                                                 return allTransitiveDependencyUrns.build().thenCompose(
                                                                                         allDirectDependencyUrns -> propertyToDirectDependencyUrnsFuture.thenCompose(
                                                                                                 propertyToDirectDependencyUrns -> {
-
                                                                                                     // Wait for all aliases.
                                                                                                     var aliasesFuture = AliasSerializer.serializeAliases(options.getAliases());
+                                                                                                    var replaceWithUrnFutures = options.getReplaceWith().stream()
+                                                                                                            .map(resource -> Internal.of(resource.urn()).getValueOrDefault(""))
+                                                                                                            .collect(Collectors.toList());
 
-                                                                                                    return aliasesFuture.thenApply(aliases -> new PrepareResult(
-                                                                                                            serializedProps,
-                                                                                                            pUrn.orElse(""),
-                                                                                                            pRef.orElse(""),
-                                                                                                            providerRefs,
-                                                                                                            allDirectDependencyUrns,
-                                                                                                            propertyToDirectDependencyUrns,
-                                                                                                            aliases
-                                                                                                    ));
+                                                                                                    CompletableFuture<Value> replacementTriggerValueFuture;
+                                                                                                    CompletableFuture<ImmutableSet<String>> replacementTriggerDepsFuture;
+                                                                                                    if (options.getReplacementTrigger().isPresent()) {
+                                                                                                        var serializer = new com.pulumi.serialization.internal.Serializer(log);
+                                                                                                        var replacementTriggerOutput = options.getReplacementTrigger().get();
+                                                                                                        replacementTriggerValueFuture = serializer.serializeAsync(
+                                                                                                                String.format("%s.replacementTrigger", label),
+                                                                                                                replacementTriggerOutput,
+                                                                                                                supportsResourceReferences
+                                                                                                        ).thenApply(serialized -> {
+                                                                                                            return com.pulumi.serialization.internal.Serializer.createValue(serialized);
+                                                                                                        });
+
+                                                                                                        replacementTriggerDepsFuture = replacementTriggerValueFuture.thenCompose(value -> {
+                                                                                                            var replacementTriggerDeps = serializer.dependentResources;
+                                                                                                            if (replacementTriggerDeps.isEmpty()) {
+                                                                                                                return CompletableFuture.completedFuture(ImmutableSet.<String>of());
+                                                                                                            }
+                                                                                                            return getAllTransitivelyReferencedResourceUrnsAsync(ImmutableSet.copyOf(replacementTriggerDeps));
+                                                                                                        });
+                                                                                                    } else {
+                                                                                                        replacementTriggerValueFuture = CompletableFuture.completedFuture(null);
+                                                                                                        replacementTriggerDepsFuture = CompletableFuture.completedFuture(ImmutableSet.of());
+                                                                                                    }
+
+                                                                                                    return aliasesFuture.thenCompose(aliases -> {
+                                                                                                        return CompletableFutures.allOf(replaceWithUrnFutures)
+                                                                                                                .thenCompose(urns -> {
+                                                                                                                    var replaceWithUrns = urns.stream()
+                                                                                                                            .filter(Strings::isNonEmptyOrNull)
+                                                                                                                            .collect(ImmutableList.toImmutableList());
+
+                                                                                                                    return replacementTriggerValueFuture.thenCompose(replacementTriggerValue -> {
+                                                                                                                        return replacementTriggerDepsFuture.thenApply(replacementTriggerDeps -> {
+                                                                                                                            var mergedDeps = Sets.union(allDirectDependencyUrns, replacementTriggerDeps).immutableCopy();
+                                                                                                                            return new PrepareResult(
+                                                                                                                                    serializedProps,
+                                                                                                                                    pUrn.orElse(""),
+                                                                                                                                    pRef.orElse(""),
+                                                                                                                                    providerRefs,
+                                                                                                                                    mergedDeps,
+                                                                                                                                    propertyToDirectDependencyUrns,
+                                                                                                                                    aliases,
+                                                                                                                                    replaceWithUrns,
+                                                                                                                                    replacementTriggerValue
+                                                                                                                            );
+                                                                                                                        });
+                                                                                                                    });
+                                                                                                                });
+                                                                                                    });
                                                                                                 })
                                                                                 );
                                                                             });
@@ -1096,6 +1210,17 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
                                 )
                         );
                     });
+        }
+
+        private CompletableFuture<SerializationResult> serializeResourcePropertiesAsync(
+                String label, Map<String, Output<?>> props, boolean remote, boolean keepResources) {
+            // Like the Go and Node.js SDKs, keep output values only for remote components. The component
+            // provider then receives the dependencies of each nested input.
+            var keepOutputValues = remote
+                    ? this.featureSupport.monitorSupportsOutputValues()
+                    : CompletableFuture.completedFuture(false);
+            return keepOutputValues.thenCompose(keep -> serialization.serializeResourcePropertiesAsync(
+                    label, props, keepResources, keep ? this::getAllTransitivelyReferencedResourceUrnsAsync : null));
         }
 
         private CompletableFuture<List<Resource>> gatherExplicitDependenciesAsync(Output<List<Resource>> resources) {
@@ -1194,6 +1319,9 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
         public final ImmutableSet<String> allDirectDependencyUrns;
         public final ImmutableMap<String, ImmutableSet<String>> propertyToDirectDependencyUrns;
         public final ImmutableList<Alias> aliases;
+        public final ImmutableList<String> replaceWithUrns;
+        @Nullable
+        public final Value replacementTrigger;
 
         public PrepareResult(
                 Struct serializedProps,
@@ -1202,7 +1330,9 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
                 ImmutableMap<String, String> providerRefs,
                 ImmutableSet<String> allDirectDependencyUrns,
                 ImmutableMap<String, ImmutableSet<String>> propertyToDirectDependencyUrns,
-                ImmutableList<Alias> aliases
+                ImmutableList<Alias> aliases,
+                ImmutableList<String> replaceWithUrns,
+                @Nullable Value replacementTrigger
         ) {
             this.serializedProps = Objects.requireNonNull(serializedProps);
             this.parentUrn = Objects.requireNonNull(parentUrn);
@@ -1211,6 +1341,8 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
             this.allDirectDependencyUrns = Objects.requireNonNull(allDirectDependencyUrns);
             this.propertyToDirectDependencyUrns = Objects.requireNonNull(propertyToDirectDependencyUrns);
             this.aliases = Objects.requireNonNull(aliases);
+            this.replaceWithUrns = Objects.requireNonNull(replaceWithUrns);
+            this.replacementTrigger = replacementTrigger;
         }
     }
 
@@ -1329,14 +1461,14 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
                                 resource.pulumiResourceType(), resource.pulumiResourceName(), urn, id, remote, data
                         );
 
-                        lazy.urn().completeOrThrow(new OutputInternal(
+                        lazy.urn().completeOrThrow(new OutputInternal<>(
                                 OutputData.of(urn).withDependency(resource)));
 
                         if (resource instanceof CustomResource) {
                             var isKnown = isNonEmptyOrNull(id);
                             lazy.id().orElseThrow().completeOrThrow(isKnown
-                                    ? new OutputInternal(OutputData.of(id).withDependency(resource))
-                                    : new OutputInternal(OutputData.<String>unknown().withDependency(resource)));
+                                    ? new OutputInternal<>(OutputData.of(id).withDependency(resource))
+                                    : new OutputInternal<>(OutputData.<String>unknown().withDependency(resource)));
                         }
 
                         // Go through all our output fields and lookup a corresponding value in the response
@@ -1599,31 +1731,37 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
                     .setType(type)
                     .setName(name)
                     .setCustom(custom)
-                    .setProtect(options.isProtect())
                     .setVersion(options.getVersion().orElse(""))
                     .setPluginDownloadURL(options.getPluginDownloadURL().orElse(""))
                     .setImportId(customOpts ? ((CustomResourceOptions) options).getImportId().orElse("") : "")
                     .setAcceptSecrets(true)
                     .setAcceptResources(!this.disableResourceReferences)
-                    .setDeleteBeforeReplace(customOpts && ((CustomResourceOptions) options).getDeleteBeforeReplace())
-                    .setDeleteBeforeReplaceDefined(true)
                     .setCustomTimeouts(
                             RegisterResourceRequest.CustomTimeouts.newBuilder()
                                     .setCreate(customTimeoutToGolangString.apply(CustomTimeouts::getCreate))
                                     .setDelete(customTimeoutToGolangString.apply(CustomTimeouts::getDelete))
                                     .setUpdate(customTimeoutToGolangString.apply(CustomTimeouts::getUpdate))
+                                    .setRead(customTimeoutToGolangString.apply(CustomTimeouts::getRead))
                                     .build()
                     )
                     .setRemote(remote)
-                    .setRetainOnDelete(options.isRetainOnDelete())
                     .setPackageRef(packageRef == null ? "" : packageRef);
 
+            options.getProtect().ifPresent(request::setProtect);
+            options.getRetainOnDelete().ifPresent(request::setRetainOnDelete);
+
             if (customOpts) {
-                request.addAllAdditionalSecretOutputs(((CustomResourceOptions) options).getAdditionalSecretOutputs());
+                var customResourceOpts = (CustomResourceOptions) options;
+                customResourceOpts.getDeleteBeforeReplaceOptional().ifPresent(value -> {
+                    request.setDeleteBeforeReplace(value);
+                    request.setDeleteBeforeReplaceDefined(true);
+                });
+                request.addAllAdditionalSecretOutputs(customResourceOpts.getAdditionalSecretOutputs());
                 request.addAllReplaceOnChanges(options.getReplaceOnChanges());
             }
 
             request.addAllIgnoreChanges(options.getIgnoreChanges());
+            request.addAllHideDiffs(options.getHideDiffs());
 
             // populateRequest
 
@@ -1633,6 +1771,10 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
             request.putAllProviders(prepareResult.providerRefs);
             request.addAllAliases(prepareResult.aliases);
             request.addAllDependencies(prepareResult.allDirectDependencyUrns);
+            request.addAllReplaceWith(prepareResult.replaceWithUrns);
+            if (prepareResult.replacementTrigger != null) {
+                request.setReplacementTrigger(prepareResult.replacementTrigger);
+            }
 
             request.putAllPropertyDependencies(prepareResult.propertyToDirectDependencyUrns.entrySet().stream()
                     .collect(toImmutableMap(
@@ -1775,11 +1917,14 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
         public final String organizationName;
         public final String projectName;
         public final String stackName;
+        public final String rootDirectory;
         public final boolean isDryRun;
         public final Engine engine;
         public final Monitor monitor;
         public Runner runner; // late init
         public EngineLogger logger; // late init
+        public final ConcurrentHashMap<String, CompletableFuture<String>> packageRefCache =
+                new ConcurrentHashMap<>();
 
         private final Logger standardLogger;
 
@@ -1791,6 +1936,7 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
                 String organizationName,
                 String projectName,
                 String stackName,
+                String rootDirectory,
                 boolean isDryRun,
                 Engine engine,
                 Monitor monitor) {
@@ -1799,6 +1945,7 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
             this.organizationName = Objects.requireNonNullElse(organizationName, "organization");
             this.projectName = Objects.requireNonNull(projectName);
             this.stackName = Objects.requireNonNull(stackName);
+            this.rootDirectory = Objects.requireNonNullElse(rootDirectory, "");
             this.isDryRun = isDryRun;
             this.engine = Objects.requireNonNull(engine);
             this.monitor = Objects.requireNonNull(monitor);
@@ -1814,6 +1961,9 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
             var standardLogger = Logger.getLogger(DeploymentImpl.class.getName());
             standardLogger.log(Level.FINEST, "ENV: " + System.getenv());
 
+            // Initialize OpenTelemetry tracing if TRACEPARENT is present
+            Instrumentation.initialize();
+
             Function<RuntimeException, RuntimeException> startErrorSupplier =
                     e -> new IllegalArgumentException(
                             "Program run without the Pulumi engine available; re-run using the `pulumi` CLI", e
@@ -1825,6 +1975,7 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
                 var organization = getEnvironmentVariable("PULUMI_ORGANIZATION").or("organization");
                 var project = getEnvironmentVariable("PULUMI_PROJECT").orThrow(startErrorSupplier);
                 var stack = getEnvironmentVariable("PULUMI_STACK").orThrow(startErrorSupplier);
+                var rootDirectory = getEnvironmentVariable("PULUMI_ROOT_DIRECTORY").or("");
                 var dryRun = getBooleanEnvironmentVariable("PULUMI_DRY_RUN").orThrow(startErrorSupplier);
 
                 var config = Config.parse();
@@ -1838,7 +1989,7 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
                 var monitor = new GrpcMonitor(monitorTarget);
                 standardLogger.log(Level.FINEST, "Created deployment monitor");
 
-                return new DeploymentState(config, standardLogger, organization, project, stack, dryRun, engine, monitor);
+                return new DeploymentState(config, standardLogger, organization, project, stack, rootDirectory, dryRun, engine, monitor);
             } catch (NullPointerException ex) {
                 throw new IllegalStateException(
                         "Program run without the Pulumi engine available; re-run using the `pulumi` CLI", ex);
@@ -1878,7 +2029,7 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
                     settings.getConfigSecretKeys()
             );
 
-            return new DeploymentState(config, deploymentLogger, organizationName, projectName, stackName, isDryRun, engine, monitor);
+            return new DeploymentState(config, deploymentLogger, organizationName, projectName, stackName, "", isDryRun, engine, monitor);
         }
     }
 
@@ -1903,6 +2054,19 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
          */
         private final Map<CompletableFuture<Void>, List<String>> inFlightTasks = new ConcurrentHashMap<>();
         private final Queue<Exception> swallowedExceptions = new ConcurrentLinkedQueue<>();
+
+        /**
+         * The polling loop in {@link #loopUntilDone} must not re-submit itself to the
+         * default executor immediately: since Java 25 that executor is always the common
+         * {@link java.util.concurrent.ForkJoinPool} (JDK-8319447), and with a common-pool
+         * parallelism of 1 a tight resubmission loop keeps the sole worker busy forever,
+         * so the async continuations of the in-flight tasks never run and the program
+         * livelocks. Rescheduling each iteration with a small delay lets the worker go
+         * idle in between, and also stops the loop from burning a full CPU core.
+         * See https://github.com/pulumi/pulumi-java/issues/2270
+         */
+        private static final Executor pollingExecutor =
+                CompletableFuture.delayedExecutor(10, TimeUnit.MILLISECONDS);
 
         public DefaultRunner(Logger standardLogger, EngineLogger engineLogger) {
             this.standardLogger = Objects.requireNonNull(standardLogger);
@@ -2015,8 +2179,8 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
                 if (checkForTasks(handleCompletion)) {
                     drainTasks.complete(null);
                 } else {
-                    // We need to reschedule the loop, to avoid hogging the async thread pool.
-                    ContextAwareCompletableFuture.runAsync(() -> loopUntilDone(drainTasks, handleCompletion));
+                    ContextAwareCompletableFuture.runAsync(
+                            () -> loopUntilDone(drainTasks, handleCompletion), pollingExecutor);
                 }
             } catch (Exception e) {
                 drainTasks.completeExceptionally(e);

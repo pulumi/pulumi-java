@@ -242,6 +242,22 @@ public class Config {
     }
 
     /**
+     * Loads a configuration value, as a number, by its given key. If it doesn't exist, or the
+     * configuration value is not a legal number, an error is thrown.
+     */
+    public double requireDouble(String key) {
+        return getDouble(key).orElseThrow(() -> new ConfigMissingException(fullKey(key)));
+    }
+
+    /**
+     * Loads a configuration value, as a number, by its given key, marking it as a secret.
+     * If it doesn't exist, or the configuration value is not a legal number, an error is thrown.
+     */
+    public Output<Double> requireSecretDouble(String key) {
+        return Output.ofSecret(requireDouble(key));
+    }
+
+    /**
      * Loads a configuration value as a JSON string and deserializes it into an object.
      * If it doesn't exist, or the configuration value cannot be converted
      * using {@link Gson#fromJson(Reader, Class)}, an error is thrown.
@@ -261,6 +277,22 @@ public class Config {
     }
 
     /**
+     * Loads a configuration value as a JSON string and deserializes it into an object using the
+     * given {@link TypeShape}. If it doesn't exist, an error is thrown.
+     */
+    public <T> T requireObject(String key, TypeShape<T> shapeOfT) {
+        return getObject(key, shapeOfT).orElseThrow(() -> new ConfigMissingException(fullKey(key)));
+    }
+
+    /**
+     * Loads a configuration value as a JSON string and deserializes it into an object using the
+     * given {@link TypeShape}, marking it as a secret. If it doesn't exist, an error is thrown.
+     */
+    public <T> Output<T> requireSecretObject(String key, TypeShape<T> shapeOfT) {
+        return Output.ofSecret(requireObject(key, shapeOfT));
+    }
+
+    /**
      * Turns a simple configuration key into a fully resolved one, by prepending the bag's name.
      */
     private String fullKey(String key) {
@@ -271,6 +303,8 @@ public class Config {
      * ConfigTypeException is used when a configuration value is of the wrong type.
      */
     private static class ConfigTypeException extends RunException {
+        private static final long serialVersionUID = 1L;
+
         public ConfigTypeException(String key, @Nullable Object v, String expectedType, @Nullable Exception cause) {
             super(String.format("Configuration '%s' value '%s' is not a valid %s", key, v, expectedType), cause);
         }
@@ -283,6 +317,8 @@ public class Config {
     @InternalUse
     @VisibleForTesting
     public static class ConfigMissingException extends RunException {
+        private static final long serialVersionUID = 1L;
+
         public ConfigMissingException(String key) {
             super(String.format("Missing required configuration variable '%s'\n", key) +
                     String.format("\tplease set a value using the command `pulumi config set %s <value>`", key));

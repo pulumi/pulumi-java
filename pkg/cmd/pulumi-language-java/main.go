@@ -36,6 +36,11 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
+	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -52,33 +57,28 @@ import (
 // LanguageRuntimeServer RPC endpoint.
 func main() {
 	var tracing string
-	var root string
-	var binary string
 	flag.StringVar(&tracing, "tracing", "", "Emit tracing to a Zipkin-compatible tracing endpoint")
-	flag.StringVar(&root, "root", "", "Project root path to use")
-	flag.StringVar(&binary, "binary", "", "JAR or a JBang entry-point file to execute")
 
-	// You can use the below flag to request that the language host load a specific executor instead of probing the
-	// PATH.  This can be used during testing to override the default location.
-	var useExecutor string
-	flag.StringVar(&useExecutor, "use-executor", "",
-		"Use the given program as the executor instead of looking for one on PATH")
+	flag.String("root", "", "[obsolete] Project root path to use")
+	flag.String("binary", "", "[obsolete] JAR or a JBang entry-point file to execute")
+	flag.String("use-executor", "", "[obsolete] Use the given program as the executor instead of looking for one on PATH")
 
 	flag.Parse()
 	var cancelChannel chan bool
 	args := flag.Args()
 	logging.InitLogging(false, 0, false)
-	cmdutil.InitTracing("pulumi-language-java", "pulumi-language-java", tracing)
 
-	wd, err := os.Getwd()
-	if err != nil {
-		cmdutil.Exit(fmt.Errorf("could not get the working directory: %w", err))
-	}
-
-	javaExecOptions := executors.JavaExecutorOptions{
-		Binary:      binary,
-		UseExecutor: useExecutor,
-		WD:          fsys.DirFS(wd),
+	// Use OTel when the CLI provides an OTLP endpoint; fall back to
+	// OpenTracing otherwise.  Only one system should be active to avoid
+	// duplicate spans.
+	otelEndpoint := os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
+	if otelEndpoint == "" {
+		cmdutil.InitTracing("pulumi-language-java", "pulumi-language-java", tracing)
+	} else {
+		if err := cmdutil.InitOtelTracing("pulumi-language-java", otelEndpoint); err != nil {
+			logging.V(3).Infof("failed to initialize OTel tracing: %v", err)
+		}
+		defer cmdutil.CloseOtelTracing()
 	}
 
 	// Optionally pluck out the engine so we can do logging, etc.
@@ -93,22 +93,24 @@ func main() {
 	}
 
 	// Fire up a gRPC server, letting the kernel choose a free port.
-	port, done, err := rpcutil.Serve(0, cancelChannel, []func(*grpc.Server) error{
-		func(srv *grpc.Server) error {
-			host := newLanguageHost(javaExecOptions, engineAddress, tracing)
+	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
+		Cancel: cancelChannel,
+		Init: func(srv *grpc.Server) error {
+			host := newLanguageHost(engineAddress, tracing, otelEndpoint)
 			pulumirpc.RegisterLanguageRuntimeServer(srv, host)
 			return nil
 		},
-	}, nil)
+		Options: rpcutil.TracingServerInterceptorOptions(nil),
+	})
 	if err != nil {
 		cmdutil.Exit(errors.Wrapf(err, "could not start language host RPC server"))
 	}
 
 	// Otherwise, print out the port so that the spawner knows how to reach us.
-	fmt.Printf("%d\n", port)
+	fmt.Printf("%d\n", handle.Port)
 
 	// And finally wait for the server to stop serving.
-	if err := <-done; err != nil {
+	if err := <-handle.Done; err != nil {
 		cmdutil.Exit(errors.Wrapf(err, "language host RPC stopped serving"))
 	}
 }
@@ -140,27 +142,63 @@ func setupHealthChecks(engineAddress string) (chan bool, error) {
 type javaLanguageHost struct {
 	pulumirpc.UnimplementedLanguageRuntimeServer
 
-	execOptions   executors.JavaExecutorOptions
 	engineAddress string
 	tracing       string
+	otelEndpoint  string
 }
 
-func newLanguageHost(execOptions executors.JavaExecutorOptions,
-	engineAddress, tracing string,
+func newLanguageHost(
+	engineAddress, tracing, otelEndpoint string,
 ) pulumirpc.LanguageRuntimeServer {
 	return &javaLanguageHost{
-		execOptions:   execOptions,
 		engineAddress: engineAddress,
 		tracing:       tracing,
+		otelEndpoint:  otelEndpoint,
 	}
 }
 
-func (host *javaLanguageHost) Executor(attachDebugger bool) (*executors.JavaExecutor, error) {
-	executor, err := executors.NewJavaExecutor(host.execOptions, attachDebugger)
+func (host *javaLanguageHost) Executor(
+	execOptions executors.JavaExecutorOptions, attachDebugger bool,
+) (*executors.JavaExecutor, error) {
+	executor, err := executors.NewJavaExecutor(execOptions, attachDebugger)
 	if err != nil {
 		return nil, err
 	}
 	return executor, nil
+}
+
+func (host *javaLanguageHost) parseExecOptions(info *pulumirpc.ProgramInfo) (executors.JavaExecutorOptions, error) {
+	javaOptions := executors.JavaExecutorOptions{
+		WD: fsys.DirFS(info.ProgramDirectory),
+	}
+
+	options := info.Options.AsMap()
+
+	if binary, ok := options["binary"]; ok {
+		if binary, ok := binary.(string); ok {
+			javaOptions.Binary = binary
+		} else {
+			return javaOptions, errors.New("binary option must be a string")
+		}
+	}
+
+	if executor, ok := options["use-executor"]; ok {
+		if executor, ok := executor.(string); ok {
+			javaOptions.UseExecutor = executor
+		} else {
+			return javaOptions, errors.New("use-executor option must be a string")
+		}
+	}
+
+	if module, ok := options["mill-module"]; ok {
+		if module, ok := module.(string); ok {
+			javaOptions.MillModule = module
+		} else {
+			return javaOptions, errors.New("mill-module option must be a string")
+		}
+	}
+
+	return javaOptions, nil
 }
 
 // GetRequiredPackages computes the complete set of anticipated packages required by a program.
@@ -170,7 +208,12 @@ func (host *javaLanguageHost) GetRequiredPackages(
 ) (*pulumirpc.GetRequiredPackagesResponse, error) {
 	logging.V(5).Infof("GetRequiredPackages: programDirectory=%v", req.Info.ProgramDirectory)
 
-	pulumiPackages, err := host.determinePulumiPackages(ctx, req.Info.ProgramDirectory)
+	execOptions, err := host.parseExecOptions(req.Info)
+	if err != nil {
+		return nil, fmt.Errorf("parsing options: %w", err)
+	}
+
+	pulumiPackages, err := host.determinePulumiPackages(ctx, execOptions, req.Info.ProgramDirectory)
 	if err != nil {
 		return nil, errors.Wrapf(err, "language host could not determine Pulumi packages")
 	}
@@ -195,6 +238,13 @@ func (host *javaLanguageHost) GetRequiredPackages(
 				Value:   pulumiPackage.Parameterization.Value,
 			}
 		}
+		if pulumiPackage.ExtensionParameterization != nil {
+			pkg.Extension = &pulumirpc.PackageParameterization{
+				Name:    pulumiPackage.ExtensionParameterization.Name,
+				Version: pulumiPackage.ExtensionParameterization.Version,
+				Value:   pulumiPackage.ExtensionParameterization.Value,
+			}
+		}
 
 		pkgs = append(pkgs, pkg)
 	}
@@ -213,11 +263,12 @@ func (host *javaLanguageHost) GetRequiredPlugins(
 
 func (host *javaLanguageHost) determinePulumiPackages(
 	ctx context.Context,
+	execOptions executors.JavaExecutorOptions,
 	programDirectory string,
 ) ([]plugin.PulumiPluginJSON, error) {
 	logging.V(3).Infof("GetRequiredPlugins: Determining Pulumi plugins")
 
-	exec, err := host.Executor(false)
+	exec, err := host.Executor(execOptions, false)
 	if err != nil {
 		return nil, err
 	}
@@ -262,7 +313,7 @@ func (host *javaLanguageHost) runJavaCommand(
 	_ context.Context, dir, name string, args []string, quiet bool,
 ) (javaCommandResponse, error) {
 	commandStr := strings.Join(args, " ")
-	if logging.V(5) {
+	if logging.V(5).Enabled() {
 		logging.V(5).Infoln("Language host launching process: ", name, commandStr)
 	}
 
@@ -278,7 +329,7 @@ func (host *javaLanguageHost) runJavaCommand(
 	}
 
 	// Now simply spawn a process to execute the requested program, wiring up stdout/stderr directly.
-	cmd := exec.Command(name, args...) // nolint: gas // intentionally running dynamic program name.
+	cmd := exec.Command(name, args...) //nolint:gosec // intentionally running dynamic program name.
 	if dir != "" {
 		cmd.Dir = dir
 	}
@@ -288,7 +339,7 @@ func (host *javaLanguageHost) runJavaCommand(
 
 	err := runCommand(cmd)
 
-	if err == nil && logging.V(5) {
+	if err == nil && logging.V(5).Enabled() {
 		logging.V(5).Infof("'%v %v' completed successfully\n", name, commandStr)
 	}
 
@@ -322,6 +373,12 @@ func (host *javaLanguageHost) Run(ctx context.Context, req *pulumirpc.RunRequest
 	}
 	defer contract.IgnoreClose(closer)
 
+	execOptions, err := host.parseExecOptions(req.Info)
+	if err != nil {
+		return nil, fmt.Errorf("parsing options: %w", err)
+	}
+	execOptions.ProgramArgs = req.Args
+
 	config, err := host.constructConfig(req)
 	if err != nil {
 		err = errors.Wrap(err, "failed to serialize configuration")
@@ -333,7 +390,7 @@ func (host *javaLanguageHost) Run(ctx context.Context, req *pulumirpc.RunRequest
 		return nil, err
 	}
 
-	executor, err := host.Executor(req.GetAttachDebugger())
+	executor, err := host.Executor(execOptions, req.GetAttachDebugger())
 	if err != nil {
 		return nil, err
 	}
@@ -342,57 +399,86 @@ func (host *javaLanguageHost) Run(ctx context.Context, req *pulumirpc.RunRequest
 	executable := executor.Cmd
 	args := executor.RunArgs
 
-	if logging.V(5) {
+	if logging.V(5).Enabled() {
 		commandStr := strings.Join(args, " ")
 		logging.V(5).Infoln("Language host launching process: ", executable, commandStr)
 	}
 
+	tracer := otel.Tracer("pulumi-language-java")
+	ctx, otelSpan := cmdutil.StartSpan(ctx, tracer, "execJava",
+		trace.WithAttributes(
+			attribute.String("component", "exec.Command"),
+			attribute.StringSlice("args", args),
+		))
+	defer otelSpan.End()
+
 	// Now simply spawn a process to execute the requested program, wiring up stdout/stderr directly.
 	var errResult string
-	cmd := exec.Command(executable, args...) // nolint: gas // intentionally running dynamic program name.
+	// Use CommandContext so the process is killed when the engine cancels the Run RPC
+	// (e.g. when a resource creation fails and ContinueOnError is false).
+	cmd := exec.CommandContext(ctx, executable, args...) //nolint:gosec // intentionally running dynamic program name.
 	cmd.Dir = req.Info.ProgramDirectory
 
 	var stdoutBuf bytes.Buffer
 	var stderrBuf bytes.Buffer
 
-	// We need to process the output of the command to determine when the debugger is ready, but
-	// also want to tee the output to the engine so that it can be displayed to the user.
-	pr, pw := io.Pipe()
+	env := host.constructEnv(req, config, configSecretKeys)
 
-	cmd.Stdout = pw
-	cmd.Stderr = &stderrBuf
+	carrier := make(propagation.MapCarrier)
+	otel.GetTextMapPropagator().Inject(ctx, carrier)
+	if traceparent := carrier.Get("traceparent"); traceparent != "" {
+		env = append(env, "TRACEPARENT="+traceparent)
+	}
+	if host.otelEndpoint != "" {
+		env = append(env, "OTEL_EXPORTER_OTLP_ENDPOINT="+host.otelEndpoint)
+	}
 
-	tr := io.TeeReader(pr, &stdoutBuf)
+	cmd.Env = env
 
-	cmd.Env = host.constructEnv(req, config, configSecretKeys)
-	go func() {
-		err := WaitForDebuggerReady(tr)
-		if err != nil {
-			logging.Errorf("failed to wait for debugger: %v", err)
-			contract.IgnoreError(cmd.Process.Kill())
-		}
+	if req.GetAttachDebugger() {
+		// We need to process the output of the command to determine when the debugger is ready, but
+		// also want to tee the output to the engine so that it can be displayed to the user.
+		pr, pw := io.Pipe()
+		defer pw.Close()
 
-		// emit a debug configuration
-		debugConfig, err := structpb.NewStruct(map[string]interface{}{
-			"name":     "Pulumi: Program (Java)",
-			"type":     "java",
-			"request":  "attach",
-			"hostName": "localhost",
-			"port":     8000,
-		})
-		if err != nil {
-			logging.Errorf("failed to serialize debug configuration: %v", err)
-			contract.IgnoreError(cmd.Process.Kill())
-		}
-		_, err = engineClient.StartDebugging(ctx, &pulumirpc.StartDebuggingRequest{
-			Config:  debugConfig,
-			Message: "on port 8000",
-		})
-		if err != nil {
-			logging.Errorf("unable to start debugging: %v", err)
-			contract.IgnoreError(cmd.Process.Kill())
-		}
-	}()
+		cmd.Stdout = pw
+		cmd.Stderr = &stderrBuf
+
+		tr := io.TeeReader(pr, &stdoutBuf)
+
+		go func() {
+			err := WaitForDebuggerReady(tr)
+			if err != nil {
+				logging.Errorf("failed to wait for debugger: %v", err)
+				contract.IgnoreError(cmd.Process.Kill())
+			}
+
+			// emit a debug configuration
+			debugConfig, err := structpb.NewStruct(map[string]interface{}{
+				"name":     "Pulumi: Program (Java)",
+				"type":     "java",
+				"request":  "attach",
+				"hostName": "localhost",
+				"port":     8000,
+			})
+			if err != nil {
+				logging.Errorf("failed to serialize debug configuration: %v", err)
+				contract.IgnoreError(cmd.Process.Kill())
+			}
+			_, err = engineClient.StartDebugging(ctx, &pulumirpc.StartDebuggingRequest{
+				Config:  debugConfig,
+				Message: "on port 8000",
+			})
+			if err != nil {
+				logging.Errorf("unable to start debugging: %v", err)
+				contract.IgnoreError(cmd.Process.Kill())
+			}
+		}()
+	} else {
+		cmd.Stdout = &stdoutBuf
+		cmd.Stderr = &stderrBuf
+	}
+
 	if err := runCommand(cmd); err != nil {
 		// The command failed. Dump any data we collected to
 		// the actual stdout/stderr streams, so they get
@@ -419,15 +505,13 @@ func (host *javaLanguageHost) RunPlugin(
 	// Best effort close, but we try an explicit close and error check at the end as well
 	defer closer.Close()
 
-	// Create new executor options with the plugin directory and runtime args
-	pluginExecOptions := executors.JavaExecutorOptions{
-		Binary:      host.execOptions.Binary,
-		UseExecutor: host.execOptions.UseExecutor,
-		WD:          fsys.DirFS(req.Info.ProgramDirectory),
-		ProgramArgs: req.Args,
+	execOptions, err := host.parseExecOptions(req.Info)
+	if err != nil {
+		return fmt.Errorf("parsing options: %w", err)
 	}
+	execOptions.ProgramArgs = req.Args
 
-	executor, err := executors.NewJavaExecutor(pluginExecOptions, req.GetAttachDebugger())
+	executor, err := executors.NewJavaExecutor(execOptions, req.GetAttachDebugger())
 	if err != nil {
 		return err
 	}
@@ -544,6 +628,7 @@ func (host *javaLanguageHost) constructEnv(req *pulumirpc.RunRequest, config, co
 	maybeAppendEnv("project", req.GetProject())
 	maybeAppendEnv("stack", req.GetStack())
 	maybeAppendEnv("pwd", req.GetPwd())
+	maybeAppendEnv("root_directory", req.GetInfo().GetRootDirectory())
 	maybeAppendEnv("dry_run", fmt.Sprintf("%v", req.GetDryRun()))
 	maybeAppendEnv("parallel", fmt.Sprint(req.GetParallel()))
 	maybeAppendEnv("tracing", host.tracing)
@@ -551,6 +636,56 @@ func (host *javaLanguageHost) constructEnv(req *pulumirpc.RunRequest, config, co
 	maybeAppendEnv("config_secret_keys", configSecretKeys)
 
 	return env
+}
+
+func (host *javaLanguageHost) Link(
+	_ context.Context, req *pulumirpc.LinkRequest,
+) (*pulumirpc.LinkResponse, error) {
+	if len(req.Packages) == 0 {
+		return &pulumirpc.LinkResponse{}, nil
+	}
+
+	instructions := ""
+	if len(req.Packages) > 1 {
+		names := make([]string, len(req.Packages))
+		for i, pkg := range req.Packages {
+			names[i] = pkg.Package.Name
+		}
+		instructions += fmt.Sprintf("Successfully generated Java SDKs for packages %s\n\n", strings.Join(names, ", "))
+		instructions += "To use these SDKs in your Java project, complete the following steps:\n"
+		instructions += "1. Copy the contents of the generated SDKs to your Java project:\n"
+	} else {
+		instructions += fmt.Sprintf("Successfully generated a Java SDK for the package %s\n\n", req.Packages[0].Package.Name)
+		instructions += "To use this SDK in your Java project, complete the following steps:\n"
+		instructions += "1. Copy the contents of the generated SDK to your Java project:\n"
+	}
+
+	dest := filepath.Join(req.Info.ProgramDirectory, "src")
+	for _, dep := range req.Packages {
+		instructions += fmt.Sprintf("     cp -r %s/src/* %s\n", dep.Path, dest)
+	}
+
+	instructions += "\n"
+	instructions += "2. Add the SDK dependencies to your Java project's build configuration.\n"
+	instructions += "   If you are using Maven, add the following dependencies to your pom.xml:\n"
+	instructions += "\n"
+	instructions += "     <dependencies>\n"
+	instructions += "         <dependency>\n"
+	instructions += "             <groupId>com.google.code.findbugs</groupId>\n"
+	instructions += "             <artifactId>jsr305</artifactId>\n"
+	instructions += "             <version>3.0.2</version>\n"
+	instructions += "         </dependency>\n"
+	instructions += "         <dependency>\n"
+	instructions += "             <groupId>com.google.code.gson</groupId>\n"
+	instructions += "             <artifactId>gson</artifactId>\n"
+	instructions += "             <version>2.8.9</version>\n"
+	instructions += "         </dependency>\n"
+	instructions += "     </dependencies>\n"
+	instructions += "\n"
+
+	return &pulumirpc.LinkResponse{
+		ImportInstructions: instructions,
+	}, nil
 }
 
 // constructConfig json-serializes the configuration data given as part of a RunRequest.
@@ -593,7 +728,12 @@ func (host *javaLanguageHost) GetPluginInfo(_ context.Context, _ *pbempty.Empty)
 func (host *javaLanguageHost) InstallDependencies(req *pulumirpc.InstallDependenciesRequest,
 	server pulumirpc.LanguageRuntime_InstallDependenciesServer,
 ) error {
-	executor, err := host.Executor(false)
+	execOptions, err := host.parseExecOptions(req.Info)
+	if err != nil {
+		return fmt.Errorf("parsing options: %w", err)
+	}
+
+	executor, err := host.Executor(execOptions, false)
 	if err != nil {
 		return err
 	}
@@ -606,6 +746,10 @@ func (host *javaLanguageHost) InstallDependencies(req *pulumirpc.InstallDependen
 
 	logging.V(5).Infof("InstallDependencies(Directory=%s): starting", req.Directory) //nolint:staticcheck
 
+	tracer := otel.Tracer("pulumi-language-java")
+	_, otelSpan := cmdutil.StartSpan(server.Context(), tracer, "java-install-deps")
+	defer otelSpan.End()
+
 	closer, stdout, stderr, err := rpcutil.MakeInstallDependenciesStreams(server, req.IsTerminal)
 	if err != nil {
 		return err
@@ -613,7 +757,7 @@ func (host *javaLanguageHost) InstallDependencies(req *pulumirpc.InstallDependen
 	defer closer.Close()
 
 	// intentionally running dynamic program name.
-	cmd := exec.Command(executor.Cmd, executor.BuildArgs...) // nolint: gas
+	cmd := exec.Command(executor.Cmd, executor.BuildArgs...) // nolint: gosec
 	cmd.Dir = req.Info.ProgramDirectory
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
@@ -631,7 +775,12 @@ func (host *javaLanguageHost) GetProgramDependencies(
 	ctx context.Context,
 	req *pulumirpc.GetProgramDependenciesRequest,
 ) (*pulumirpc.GetProgramDependenciesResponse, error) {
-	executor, err := host.Executor(false)
+	execOptions, err := host.parseExecOptions(req.Info)
+	if err != nil {
+		return nil, fmt.Errorf("parsing options: %w", err)
+	}
+
+	executor, err := host.Executor(execOptions, false)
 	if err != nil {
 		return nil, err
 	}
@@ -662,13 +811,13 @@ func WaitForDebuggerReady(out io.Reader) error {
 	return scanner.Err()
 }
 
-func (host *javaLanguageHost) About(_ context.Context, _ *pulumirpc.AboutRequest) (*pulumirpc.AboutResponse, error) {
-	getResponse := func(execString string, args ...string) (string, string, error) {
+func (host *javaLanguageHost) About(ctx context.Context, _ *pulumirpc.AboutRequest) (*pulumirpc.AboutResponse, error) {
+	getResponse := func(ctx context.Context, execString string, args ...string) (string, string, error) {
 		ex, err := executable.FindExecutable(execString)
 		if err != nil {
 			return "", "", fmt.Errorf("could not find executable '%s': %w", execString, err)
 		}
-		cmd := exec.Command(ex, args...)
+		cmd := exec.CommandContext(ctx, ex, args...)
 		var out []byte
 		if out, err = cmd.Output(); err != nil {
 			cmd := ex
@@ -680,24 +829,48 @@ func (host *javaLanguageHost) About(_ context.Context, _ *pulumirpc.AboutRequest
 		return ex, strings.TrimSpace(string(out)), nil
 	}
 
-	java, version, err := getResponse("java", "--version")
-	if err != nil {
+	var javaExec, javaOutput, javacOutput, mavenOutput, gradleOutput string
+
+	g, ctx := errgroup.WithContext(ctx)
+
+	g.Go(func() error {
+		var err error
+		javaExec, javaOutput, err = getResponse(ctx, "java", "--version")
+		return err
+	})
+
+	g.Go(func() error {
+		_, javacOutput, _ = getResponse(ctx, "javac", "--version")
+		return nil // Don't fail the group if javac is not found
+	})
+
+	g.Go(func() error {
+		_, mavenOutput, _ = getResponse(ctx, "mvn", "--version")
+		return nil // Don't fail the group if maven is not found
+	})
+
+	g.Go(func() error {
+		_, gradleOutput, _ = getResponse(ctx, "gradle", "--version")
+		return nil // Don't fail the group if gradle is not found
+	})
+
+	if err := g.Wait(); err != nil {
 		return nil, err
 	}
 
 	metadata := make(map[string]string)
-	metadata["java"] = strings.Split(java, "\n")[0]
-	_, javac, err := getResponse("javac", "--version")
-	if err != nil {
-		javac = "unknown"
+	metadata["java"] = strings.Split(javaExec, "\n")[0]
+
+	if javacOutput != "" {
+		metadata["javac"] = strings.TrimPrefix(javacOutput, "javac ")
 	}
-	metadata["javac"] = strings.TrimPrefix(javac, "javac ")
-	if _, maven, err := getResponse("mvn", "--version"); err == nil {
-		// We add this only if there are no errors
-		metadata["maven"] = strings.Split(maven, "\n")[0]
+
+	if mavenOutput != "" {
+		metadata["maven"] = strings.Split(mavenOutput, "\n")[0]
 	}
-	if _, gradle, err := getResponse("gradle", "--version"); err == nil {
-		for _, line := range strings.Split(gradle, "\n") {
+
+	if gradleOutput != "" {
+		for _, line := range strings.Split(gradleOutput, "\n") {
 			if strings.HasPrefix(line, "Gradle") {
 				metadata["gradle"] = strings.TrimPrefix(line, "Gradle ")
 				break
@@ -705,9 +878,11 @@ func (host *javaLanguageHost) About(_ context.Context, _ *pulumirpc.AboutRequest
 		}
 	}
 
+	javaVersion := strings.Split(javaOutput, "\n")[0]
+
 	return &pulumirpc.AboutResponse{
-		Executable: java,
-		Version:    version,
+		Executable: javaExec,
+		Version:    javaVersion,
 		Metadata:   metadata,
 	}, nil
 }
@@ -793,7 +968,7 @@ func (host *javaLanguageHost) GenerateProgram(
 		}
 	}
 
-	program, diags, err := pcl.BindProgram(parser.Files, pcl.Loader(loader), pcl.PreferOutputVersionedInvokes)
+	program, diags, err := pcl.BindProgram(parser.Files, loader, pcl.PreferOutputVersionedInvokes)
 	if err != nil {
 		return nil, err
 	}
@@ -830,6 +1005,7 @@ func (host *javaLanguageHost) GeneratePackage(
 	if err != nil {
 		return nil, err
 	}
+	cachedLoader := schema.NewCachedLoader(loader)
 
 	var spec schema.PackageSpec
 	err = json.Unmarshal([]byte(req.Schema), &spec)
@@ -853,7 +1029,7 @@ func (host *javaLanguageHost) GeneratePackage(
 		}, nil
 	}
 
-	pkg, bindDiags, err := schema.BindSpec(*dedupedSpec, loader, schema.ValidationOptions{
+	pkg, bindDiags, err := schema.BindSpec(*dedupedSpec, cachedLoader, schema.ValidationOptions{
 		AllowDanglingReferences: true,
 	})
 	if err != nil {

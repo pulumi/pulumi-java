@@ -57,9 +57,20 @@ public final class DeploymentInstanceInternal implements DeploymentInstance {
         return deployment.getOrganizationName();
     }
 
+    @Nonnull
+    @Override
+    public String getRootDirectory() {
+        return deployment.getRootDirectory();
+    }
+
     @Override
     public boolean isDryRun() {
         return deployment.isDryRun();
+    }
+
+    @Override
+    public void requirePulumiVersion(String range) {
+        deployment.requirePulumiVersion(range);
     }
 
     @Override
@@ -184,6 +195,27 @@ public final class DeploymentInstanceInternal implements DeploymentInstance {
             packageName,
             packageVersion,
             base64Parameter
+        );
+    }
+
+    @Override
+    public CompletableFuture<String> registerPackage(
+        String baseProviderName,
+        String baseProviderVersion,
+        String baseProviderDownloadUrl,
+        String packageName,
+        String packageVersion,
+        String base64Parameter,
+        boolean extension
+    ) {
+        return this.deployment.registerPackage(
+            baseProviderName,
+            baseProviderVersion,
+            baseProviderDownloadUrl,
+            packageName,
+            packageVersion,
+            base64Parameter,
+            extension
         );
     }
 

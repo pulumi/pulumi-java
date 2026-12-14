@@ -31,6 +31,14 @@ func TestIntegrations(t *testing.T) {
 		// There should be no "unknown" plugin versions.
 		assert.NotContains(t, stdout, "unknown")
 		assert.NotContains(t, stderr, "unknown")
+		// Should have a string with the language runtime info, like
+		//nolint:lll // Example output from `pulumi about`
+		// This project is written in java: executable='.../java' version='openjdk 11.0.28 2025-07-15' javac='11.0.28' maven='...' gradle='8.14.1' java='.../java'
+		assert.Contains(t, stdout, "executable=")
+		assert.Contains(t, stdout, "version=")
+		assert.Contains(t, stdout, "javac=")
+		assert.Contains(t, stdout, "maven=")
+		assert.Contains(t, stdout, "gradle=")
 	})
 
 	t.Run("stack-reference", func(t *testing.T) {
@@ -140,6 +148,63 @@ func TestIntegrations(t *testing.T) {
 	runAliasTest(t, "retype-component")
 	runAliasTest(t, "retype-parents")
 	runAliasTest(t, "adopt-into-component")
+
+	t.Run("package-add", func(t *testing.T) {
+		t.Parallel()
+
+		e := ptesting.NewEnvironment(t)
+		defer e.DeleteIfNotFailed()
+
+		e.ImportDirectory("packageadd-namespace")
+		e.CWD = filepath.Join(e.RootPath, "java")
+		e.RunCommand("pulumi", "package", "add", "../provider/schema.json")
+
+		// Make sure the SDK was generated in the expected directory
+		_, err := os.Stat(filepath.Join(e.CWD, "sdks", "example-mypkg", "src", "main", "java",
+			"com", "example", "mypkg", "Utilities.java"))
+		require.NoError(t, err)
+	})
+
+	// Regression test for https://github.com/pulumi/pulumi-java/issues/2003
+	t.Run("stale-parameterized-packageref", func(t *testing.T) {
+		t.Parallel()
+
+		e := ptesting.NewEnvironment(t)
+		defer e.DeleteIfNotFailed()
+
+		e.ImportDirectory("stale-parameterized-packageref")
+		e.RunCommand("pulumi", "package", "add", "terraform-provider", "hashicorp/random")
+
+		err := copyDir(
+			filepath.Join(e.CWD, "sdks", "random", "src"),
+			filepath.Join(e.CWD, "src"),
+		)
+		require.NoError(t, err)
+
+		// Replace the placeholder App.java with the real automation-API test program that
+		// references com.pulumi.random.* (now available via the copied SDK sources).
+		err = copyFile(
+			filepath.Join(e.CWD, "testapp", "App.java"),
+			filepath.Join(e.CWD, "src", "main", "java", "myproject", "App.java"),
+			0o644,
+		)
+		require.NoError(t, err)
+
+		stdout, _ := e.RunCommand("gradle", "run", "-q")
+		assert.Contains(t, stdout, "Second preview succeeded")
+	})
+
+	t.Run("automation-api-error-propagation", func(t *testing.T) {
+		t.Parallel()
+
+		e := ptesting.NewEnvironment(t)
+		defer e.DeleteIfNotFailed()
+
+		e.ImportDirectory("automation-api-error-propagation")
+
+		stdout, _ := e.RunCommand("gradle", "run", "-q")
+		assert.Contains(t, stdout, "Error propagation works")
+	})
 }
 
 func runAliasTest(t *testing.T, directory string) {
@@ -225,20 +290,4 @@ func stackTransformationValidator() func(t *testing.T, stack integration.Runtime
 		assert.True(t, foundRes4Child)
 		assert.True(t, foundRes5Child)
 	}
-}
-
-func TestPackageAddWithNamespaceSetJava(t *testing.T) {
-	t.Parallel()
-
-	e := ptesting.NewEnvironment(t)
-	defer e.DeleteIfNotFailed()
-
-	e.ImportDirectory("packageadd-namespace")
-	e.CWD = filepath.Join(e.RootPath, "java")
-	e.RunCommand("pulumi", "package", "add", "../provider/schema.json")
-
-	// Make sure the SDK was generated in the expected directory
-	_, err := os.Stat(filepath.Join(e.CWD, "sdks", "my-namespace-mypkg", "src", "main", "java",
-		"com", "mynamespace", "mypkg", "Utilities.java"))
-	require.NoError(t, err)
 }

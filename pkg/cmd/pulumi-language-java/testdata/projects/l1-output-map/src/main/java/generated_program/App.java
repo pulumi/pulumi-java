@@ -3,8 +3,8 @@ package generated_program;
 import com.pulumi.Context;
 import com.pulumi.Pulumi;
 import com.pulumi.core.Output;
-import java.util.List;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Map;
 import java.io.File;
 import java.nio.file.Files;
@@ -21,6 +21,16 @@ public class App {
         ctx.export("strings", Map.ofEntries(
             Map.entry("greeting", "Hello, world!"),
             Map.entry("farewell", "Goodbye, world!")
+        ));
+        ctx.export("adversarialStrings", Map.ofEntries(
+            Map.entry("__type", "dunder type"),
+            Map.entry("__internal", "dunder internal"),
+            Map.entry("__provider", "dunder provider"),
+            Map.entry("__version", "dunder version"),
+            Map.entry("", "empty key"),
+            Map.entry("empty value", ""),
+            Map.entry("dunder value", "__dunder"),
+            Map.entry("Some ${common} \"characters\" 'that' need escaping: \\ (backslash), \t (tab), \033 (escape), \007 (bell), \000 (null), \udb40\udc21 (tag space)", "Some ${common} \"characters\" 'that' need escaping: \\ (backslash), \t (tab), \033 (escape), \007 (bell), \000 (null), \udb40\udc21 (tag space)")
         ));
         ctx.export("numbers", Map.ofEntries(
             Map.entry("1", 1),

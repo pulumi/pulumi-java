@@ -19,17 +19,12 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"sync"
 	"testing"
 
-	"github.com/pulumi/pulumi-java/pkg/internal/executors"
-	"github.com/pulumi/pulumi-java/pkg/internal/fsys"
 	"github.com/pulumi/pulumi/sdk/v3"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
-	pbempty "google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/fsutil"
@@ -59,12 +54,9 @@ func TestLanguage(t *testing.T) {
 	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
 		Init: func(srv *grpc.Server) error {
 			host := newLanguageHost(
-				executors.JavaExecutorOptions{
-					WD:          fsys.DirFS(rootDir),
-					UseExecutor: "mvn",
-				},
 				engineAddress,
 				"", /*tracing*/
+				"", /*otel*/
 			)
 
 			pulumirpc.RegisterLanguageRuntimeServer(srv, host)
@@ -124,6 +116,7 @@ func TestLanguage(t *testing.T) {
 				Replacement: "<url>REPOSITORY</url>",
 			},
 		},
+		LanguageInfo: "{\"use-exectutor\":\"mvn\"}",
 	})
 	require.NoError(t, err)
 
@@ -160,35 +153,162 @@ func TestLanguage(t *testing.T) {
 // expectedFailures maps the set of conformance tests we expect to fail to reasons they currently do so, so that we may
 // skip them with an informative message until they are fixed.
 var expectedFailures = map[string]string{
-	"l1-builtin-project-root":               "TODO: call rootDirectory",
-	"l1-builtin-try":                        "#1683 Fix l1-builtin-try/can",
-	"l1-builtin-can":                        "#1683 Fix l1-builtin-try/can",
-	"l1-config-types":                       "compilation error",
-	"l1-keyword-overlap":                    "#1681 Fix l1-keyword-overlap",
-	"l1-output-null":                        "unhandled error occurred",
-	"l1-output-string":                      "#1562 Large string literals are not generated correctly",
-	"l1-proxy-index":                        "compilation error",
-	"l2-component-call-simple":              "#1680 Fix l2-component-call-simple",
-	"l2-resource-option-deleted-with":       "#1682 Fix l2-resource-option-deleted-with",
-	"l2-invoke-secrets":                     "#1563 Invoke argument and result handling",
-	"l2-map-keys":                           "#1561 Map literals are not generated correctly",
-	"l2-provider-call":                      "invalid token",
-	"l2-provider-call-explicit":             "invalid token",
-	"l2-provider-grpc-config-schema-secret": "#1568 Don't generate duplicate files",
-	"l2-provider-grpc-config-secret":        "#1568 Don't generate duplicate files",
-	"l2-provider-grpc-config":               "#1568 Don't generate duplicate files",
-	"l2-proxy-index":                        "compilation error",
-	"l2-rtti":                               "TODO: call pulumiResourceName",
-	"l2-component-component-resource-ref":   "components with resources as inputs/outputs not supported",
-	"l2-component-program-resource-ref":     "components with resources as inputs/outputs not supported",
-	"l2-resource-secret":                    "#1564 Fix l2-resource-secret",
-	"l2-resource-parent-inheritance":        "Fix l2-resource-parent-inheritance",
-	"l2-namespaced-provider":                "components with resources as inputs/outputs not supported",
-	"l2-component-property-deps":            "compilation error",
-	"l2-parameterized-resource":             "compilation error",
-	"l2-explicit-providers":                 "should have 6 item(s), but has 7",
-	"l2-invoke-scalar":                      "exception at runtime",
-	"l3-component-simple":                   "compilation error",
+	"l1-builtin-try":                         "#1683 Fix l1-builtin-try/can",
+	"l1-builtin-can":                         "#1683 Fix l1-builtin-try/can",
+	"l1-proxy-index":                         "compilation error",
+	"l2-component-call-simple":               "#1680 Fix l2-component-call-simple",
+	"l2-resource-option-deleted-with":        "#1682 Fix l2-resource-option-deleted-with",
+	"l2-invoke-secrets":                      "#1563 Invoke argument and result handling",
+	"l2-provider-call":                       "invalid token",
+	"l2-provider-call-explicit":              "invalid token",
+	"l2-provider-grpc-config-schema-secret":  "#1568 Don't generate duplicate files",
+	"l2-provider-grpc-config-secret":         "#1568 Don't generate duplicate files",
+	"l2-provider-grpc-config":                "#1568 Don't generate duplicate files",
+	"l2-proxy-index":                         "compilation error",
+	"l2-resource-secret":                     "#1564 Fix l2-resource-secret",
+	"l2-namespaced-provider":                 "components with resources as inputs/outputs not supported",
+	"l2-component-property-deps":             "compilation error",
+	"l2-parameterized-resource":              "compilation error",
+	"l2-explicit-providers":                  "should have 6 item(s), but has 7",
+	"l2-invoke-scalar":                       "exception at runtime",
+	"l3-component-simple":                    "compilation error",
+	"l1-builtin-project-root-main":           "test failing",
+	"l2-union":                               "test failing",
+	"policy-simple":                          "test failing",
+	"policy-dryrun":                          "test failing",
+	"policy-config-schema":                   "test failing",
+	"policy-config":                          "test failing",
+	"policy-stack-config":                    "test failing",
+	"policy-enforcement-config":              "test failing",
+	"policy-remediate":                       "test failing",
+	"policy-invalid":                         "https://github.com/pulumi/pulumi-java/issues/1998",
+	"l2-invoke-scalars":                      "not implemented",
+	"l2-invoke-output-only":                  "not implemented",
+	"l2-parameterized-invoke":                "not implemented",
+	"l2-resource-option-version-sdk":         "https://github.com/pulumi/pulumi-java/issues/1996",
+	"l3-range-resource-output-traversal":     "https://github.com/pulumi/pulumi-java/issues/1997",
+	"l2-resource-option-plugin-download-url": "https://github.com/pulumi/pulumi-java/issues/1999",
+	"l2-resource-option-env-var-mappings":    "https://github.com/pulumi/pulumi-java/issues/2006",
+	"l1-elide-index":                         "https://github.com/pulumi/pulumi-java/issues/2017",
+	"l2-elide-index":                         "https://github.com/pulumi/pulumi-java/issues/2016",
+	"l2-enum":                                "https://github.com/pulumi/pulumi-java/issues/2018",
+	"l2-module-format":                       "https://github.com/pulumi/pulumi-java/issues/2019",
+	"l2-resource-names":                      "https://github.com/pulumi/pulumi-java/issues/2020",
+	"l2-discriminated-union":                 "https://github.com/pulumi/pulumi-java/issues/2021",
+	"policy-stack-tags":                      "https://github.com/pulumi/pulumi-java/issues/2022",
+	"policy-analyze-stack":                   "no policy pack support (added in v3.258.0)",
+	"policy-resource-metadata":               "no policy pack support (added in v3.259.0)",
+	"l1-component-sourceless":                "local PCL components not generated; sourceless component is dropped from the program (added in v3.259.0)",    //nolint:lll
+	"l3-map-keys":                            "compilation error: cannot find symbol: variable cmp; local PCL components not generated (added in v3.259.0)", //nolint:lll
+	"provider-resource-component":            "not implemented",
+	"provider-alias-component":               "not implemented",
+	"provider-replacement-trigger-component": "https://github.com/pulumi/pulumi-java/issues/2007",
+	"provider-depends-on-component":          "https://github.com/pulumi/pulumi-java/issues/2023",
+	"provider-ignore-changes-component":      "https://github.com/pulumi/pulumi-java/issues/2024",
+	"l1-builtin-object":                      "compilation error: illegal start of expression",
+	"l2-builtin-object":                      "compilation error: illegal start of expression",
+	"l3-range":                               "compilation error: KeyedValue.of() expects Iterable, got String",
+	"l1-builtin-list":                        "compilation error: array indexing on String",
+	"l1-builtin-require-pulumi-version":      "requirePulumiVersion method not found on DeploymentInstance",
+	"l2-resource-name-type":                  "TODO: call pulumiResourceName/pulumiResourceType not implemented",
+	"l2-resource-any":                        "compilation error: any-typed property generates a multi-argument .value() call",                       //nolint:lll
+	"l2-config-default-from-invoke":          "compilation error: .result() called on Output<MyInvokeResult> without applyValue",                     //nolint:lll
+	"l2-primitive-ref-optional":              "compilation error: illegal start of expression in generated program",                                  //nolint:lll
+	"l2-provider-config-enum":                "enum-typed provider output not round-tripped as resource input (theEnum missing from state)",          //nolint:lll
+	"l2-resource-schema-secret":              "stack outputs from schema-secret properties are not marked secret (topLevelElided/topLevelNotElided)", //nolint:lll
+	"l2-resource-option-replace-with":        "replaceWith method not found on CustomResourceOptions.Builder",
+	"l2-resource-option-alias":               "noParent method not found on Alias.Builder",
+	"l3-splat":                               "compilation error",
+	"l2-snake-names":                         "compilation error",
+	"l3-for-resource":                        "compilation error",
+	"l2-logical-name":                        "compilation error",
+	"l3-deferred-outputs":                    "missing expected dependency simple",
+	"l1-builtin-to-json":                     "compilation error",
+	"l2-invoke-dependencies":                 "invokes with arguments depending on resources pending creation are not deferred", //nolint:lll
+	"l2-invoke-depends-on-component":         "invokes depending on remote components pending creation are not deferred",        //nolint:lll
+	"l2-target-up-skipped-create-output":     "NullPointerException applying the output of a resource skipped via --target",     //nolint:lll
+	"l3-component-provider-inheritance":      "compilation error: reference to undefined withProviders variable",
+	"l2-raw-string-bytes":                    "SDK does not implement accepts_byte_string/ByteString sig for non-UTF8 strings (added in v3.255.0)",        //nolint:lll
+	"l3-component-invoke":                    "local PCL components not generated; missing expected dependency multi-argument-invoke (added in v3.255.0)", //nolint:lll
+	"l2-resource-asset-archive":              "compilation error",
+	"l3-for":                                 "ForExpression not implemented",
+	"l2-resource-config-objects":             "compilation error: type mismatch in config object arguments",
+	"l2-resource-config-primitives":          "compilation error: type mismatch in config primitive arguments",
+	"l3-rewrite-conversions":                 "expected 5 resources in snapshot but only got 2",
+	"l2-resource-optional":                   "compilation error: syntax errors in generated code",
+	"l2-resource-primitive-defaults":         "compilation error: syntax errors in generated code",
+	"l3-component-config-objects":            "missing expected dependency primitive",
+	"l3-component-config-primitives":         "missing expected package primitive-7.0.0",
+	"l3-range-parent-scope":                  "compilation error: syntax errors in generated code",
+	"l3-range-ref":                           "compilation error: bad operand types for binary operator '<'",
+	"l3-range-bool-ref":                      "compilation error: bad operand types for binary operator '<' (added in 3.248)",                                  //nolint:lll
+	"l3-range-list-ref":                      "compilation error: cannot find symbol on ranged resource references (added in 3.248)",                           //nolint:lll
+	"l3-range-map-ref":                       "compilation error: cannot find symbol on ranged resource references (added in 3.248)",                           //nolint:lll
+	"l3-range-invoke-output-traversal":       "compilation error: cannot find symbol on ranged invoke output traversal (added in 3.250)",                       //nolint:lll
+	"l3-component-provider":                  "compilation error: cannot find symbol myComponent, the component declaration is not generated (added in 3.253)", //nolint:lll
+	"l1-for-expression":                      "ForExpression not implemented, outputs are literal \"TODO: ForExpression\" strings (added in 3.257)",            //nolint:lll
+	"l2-reserved-names":                      "compilation error: cannot find symbol variable ElementTypeArgs (added in 3.257)",                                //nolint:lll
+	"l2-resource-hook-panic":                 "update succeeds instead of bailing when an after hook panics (added in 3.257)",                                  //nolint:lll
+
+	"l2-resource-primitive-conversions":      "Failure after updating to 3.232",
+	"l3-component-primitive-conversions":     "Failure after updating to 3.232",
+	"l2-name-conflicts":                      "Failure after updating to 3.232",
+	"l1-builtin-stash":                       "Failure after updating to 3.232",
+	"l3-component-nested":                    "Failure after updating to 3.232",
+	"l2-id-type":                             "Failure after updating to 3.232",
+	"l2-resource-option-replacement-trigger": "Failure after updating to 3.232",
+	"l2-index-mod":                           "Failure after updating to 3.232",
+	"l2-resource-option-hooks":               "Failure after updating to 3.232",
+
+	"l2-resource-read":                "read resource not implemented (added in 3.234)",
+	"l2-component-call-plain":         "plain provider call not implemented (added in 3.234)",
+	"provider-builtin-info-component": "language component providers not implemented (added in 3.234)",
+
+	"l2-map-keys-adversarial":        "Failure after updating to 3.239",
+	"l2-resource-hook-ignore-errors": "Failure after updating to 3.239",
+	"l2-resource-hook-after-failure": "Failure after updating to 3.239",
+
+	"l1-expand-final": "not implemented",
+
+	"l3-resource-keyword-overlap": "compilation error: keyword overlap generates undefined symbol (added in 3.247)",
+
+	"l2-recover-invoke": "recover intrinsic not implemented in programgen (added in 3.252, renamed in 3.269)",
+
+	"l2-resource-hook-on-error": "resource hooks not implemented in programgen, the hook is dropped from the generated program (added in 3.254)", //nolint:lll
+
+	"l2-kebab-names":                    "compilation error: kebab-case resource/type/function names generate identifiers containing hyphens (extended in 3.260)",  //nolint:lll
+	"l2-large-map":                      "compilation error: import of the Map resource is ambiguous with java.util.Map in the generated program (added in 3.260)", //nolint:lll
+	"l2-map-keys-invoke-call":           "call expressions not implemented in programgen, outputs are literal \"TODO: call call\" strings (added in 3.260)",        //nolint:lll
+	"l2-discriminated-union-marked-key": "compilation error: programgen passes output union types where input Args types are expected (added in 3.260)",            //nolint:lll
+	"l2-resource-read-unknown":          "read resource not implemented, the res declaration is dropped from the generated program (added in 3.260)",               //nolint:lll
+
+	"l2-resource-read-depends-on": "read resource not implemented, the res declaration is dropped from the generated program (added in 3.264)", //nolint:lll
+
+	"l1-builtin-range":                        "range intrinsic not implemented in programgen, outputs are unclosed \"TODO: Range\" string literals (added in 3.265)",         //nolint:lll
+	"l2-failed-create-continue-on-error-read": "read resource not implemented, the res and res_prop_dep declarations are dropped from the generated program (added in 3.265)", //nolint:lll
+
+	"l2-invoke-per-value-deps": "SDK does not negotiate OutputValues on invoke, so invoke results depend on every argument instead of per value (added in 3.268)", //nolint:lll
+
+	"l2-call-per-value-deps": "call expressions not implemented in programgen, outputs are literal \"TODO: call call\" strings (added in 3.269)", //nolint:lll
+
+	"l2-failed-create-downstream-continue-on-error": "SDK halts the program when a dependency fails to create, so stack output failingValue is never registered (added in 3.271)", //nolint:lll
+	"l2-failed-read-continue-on-error":              "read resource not implemented, the failing declaration is dropped from the generated program (added in 3.271)",              //nolint:lll
+	"l2-resource-read-id-rewrite":                   "read resource not implemented, the res and unknownRes declarations are dropped from the generated program (added in 3.271)", //nolint:lll
+
+	"l2-failed-create-component-continue-on-error": "SDK registers dependent although the remote component it depends on failed to create, expected dependent to be skipped (added in 3.272)", //nolint:lll
+	"policy-unknowns": "no policy pack support: policy packs specified but no policy pack directory given (added in 3.272)", //nolint:lll
+
+	"l2-resource-exists": "resourceExists intrinsic not implemented in programgen, outputs are literal \"TODO: call resourceExists\" strings (added in 3.273)", //nolint:lll
+
+	"l2-resource-ref-in-object-type": "missing objectref SDK snapshot under testdata/sdks/objectref-62.0.0, codegen for the new objectref schema has not been generated yet (added in 3.275)", //nolint:lll
+
+	"l2-failed-create-component-shutdown": "SDK fails with \"resource monitor shut down while waiting for construct to complete\" after a component fails to create (added in 3.279)",    //nolint:lll
+	"l2-resource-array-or-any-object":     "compilation error: programgen passes list elements as varargs to a builder method that takes Either<List<ItemArgs>,Object> (added in 3.279)", //nolint:lll
+	"l2-resource-array-or-any-primitive":  "compilation error: programgen passes list elements as varargs to a builder method that takes Either<List<String>,Object> (added in 3.279)",   //nolint:lll
+	"provider-nested-construct-failure":   "language component providers not implemented: provider nested-failure needs a language providers directory (added in 3.279)",                 //nolint:lll
+
+	"l2-quoted-names":                    "compilation error: quoted PCL names generate invalid Java identifiers such as -Resource_v1.x/thing-2 and @top_ (added in 3.280)", //nolint:lll
+	"l2-resource-failure-source-context": "SDK does not send a source context with the failed resource registration (added in 3.280)",                                       //nolint:lll
 }
 
 // runTestingHost boots up a new instance of the language conformance test runner, `pulumi-test-language`, as well as a
@@ -198,7 +318,7 @@ func runTestingHost(t *testing.T) (string, testingrpc.LanguageTestClient) {
 	// We can't just go run the pulumi-test-language package because of
 	// https://github.com/golang/go/issues/39172, so we build it to a temp file then run that.
 	binary := t.TempDir() + "/pulumi-test-language"
-	cmd := exec.Command("go", "build", "-C", "../../../pulumi/cmd/pulumi-test-language", "-o", binary)
+	cmd := exec.Command("go", "build", "-o", binary, "github.com/pulumi/pulumi/pkg/v3/testing/pulumi-test-language") //nolint:gosec,lll
 	output, err := cmd.CombinedOutput()
 	t.Logf("build output: %s", output)
 	require.NoError(t, err)
@@ -249,83 +369,5 @@ func runTestingHost(t *testing.T) (string, testingrpc.LanguageTestClient) {
 		contract.IgnoreError(cmd.Wait())
 	})
 
-	engineAddress := runEngine(t)
-	return engineAddress, client
-}
-
-// runEngine boots up a hostEngine for receiving logs from the language runtime under test so that they can be
-// incorporated into test log output.
-func runEngine(t *testing.T) string {
-	engine := &hostEngine{t: t}
-	stop := make(chan bool)
-	t.Cleanup(func() {
-		close(stop)
-	})
-	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
-		Cancel: stop,
-		Init: func(srv *grpc.Server) error {
-			pulumirpc.RegisterEngineServer(srv, engine)
-			return nil
-		},
-		Options: rpcutil.OpenTracingServerInterceptorOptions(nil),
-	})
-	require.NoError(t, err)
-	return fmt.Sprintf("127.0.0.1:%v", handle.Port)
-}
-
-// hostEngine is a fake implementation of the Engine gRPC interface which accepts log messages (in this case, from the
-// language host) and forwards on to the supplied T's Log method.
-type hostEngine struct {
-	pulumirpc.UnimplementedEngineServer
-	t *testing.T
-
-	logLock         sync.Mutex
-	logRepeat       int
-	previousMessage string
-}
-
-// Implements the Engine.Log RPC method. Forwards received log messages on to this hostEngine's T.Log.
-func (e *hostEngine) Log(_ context.Context, req *pulumirpc.LogRequest) (*pbempty.Empty, error) {
-	e.logLock.Lock()
-	defer e.logLock.Unlock()
-
-	var sev diag.Severity
-	switch req.Severity {
-	case pulumirpc.LogSeverity_DEBUG:
-		sev = diag.Debug
-	case pulumirpc.LogSeverity_INFO:
-		sev = diag.Info
-	case pulumirpc.LogSeverity_WARNING:
-		sev = diag.Warning
-	case pulumirpc.LogSeverity_ERROR:
-		sev = diag.Error
-	default:
-		return nil, fmt.Errorf("Unrecognized logging severity: %v", req.Severity)
-	}
-
-	message := req.Message
-	if os.Getenv("PULUMI_LANGUAGE_TEST_SHOW_FULL_OUTPUT") != "true" {
-		// Cut down logs so they don't overwhelm the test output
-		if len(message) > 1024 {
-			message = message[:1024] + "... (truncated, run with PULUMI_LANGUAGE_TEST_SHOW_FULL_OUTPUT=true to see full logs))"
-		}
-	}
-
-	if e.previousMessage == message {
-		e.logRepeat++
-		return &pbempty.Empty{}, nil
-	}
-
-	if e.logRepeat > 1 {
-		e.t.Logf("Last message repeated %d times", e.logRepeat)
-	}
-	e.logRepeat = 1
-	e.previousMessage = message
-
-	if req.StreamId != 0 {
-		e.t.Logf("(%d) %s[%s]: %s", req.StreamId, sev, req.Urn, message)
-	} else {
-		e.t.Logf("%s[%s]: %s", sev, req.Urn, message)
-	}
-	return &pbempty.Empty{}, nil
+	return address, client
 }

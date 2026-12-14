@@ -14,19 +14,19 @@ PKG_FILES := $(shell  find pkg -name '*.go' -type f)
 build_go: bin/pulumi-language-java bin/pulumi-java-gen
 
 .PHONY: test_go
-test_go:: build_go submodule_update
+test_go:: build_go
 	cd pkg && go test ./...
 
 bin/pulumi-language-java: ${PKG_FILES}
 	mkdir -p bin
 	cd pkg && go build -o ../bin \
-		-ldflags "-X github.com/pulumi/pulumi-java/pkg/version.Version=$(shell pulumictl get version --tag-pattern '^pkg')" \
+		-ldflags "-X github.com/pulumi/pulumi-java/pkg/version.Version=$(shell pulumictl get version)" \
 		github.com/pulumi/pulumi-java/pkg/cmd/pulumi-language-java
 
 bin/pulumi-java-gen: ${PKG_FILES}
 	mkdir -p bin
 	cd pkg && go build -o ../bin \
-		-ldflags "-X github.com/pulumi/pulumi-java/pkg/version.Version=$(shell pulumictl get version --tag-pattern '^pkg')" \
+		-ldflags "-X github.com/pulumi/pulumi-java/pkg/version.Version=$(shell pulumictl get version)" \
 		github.com/pulumi/pulumi-java/pkg/cmd/pulumi-java-gen
 
 .PHONY: install
@@ -51,21 +51,21 @@ build_sdk::
 ensure_sdk::
 	cd sdk/java && make ensure
 
-.PHONY: lint_pkg
-lint:: lint_pkg
-lint_pkg: lint_pkg_dependencies
-	cd pkg && golangci-lint run -c ../.golangci.yml --timeout 5m
+.PHONY: lint_go
+lint: lint_go
+lint_go: lint_pkg_dependencies
+	golangci-lint run -c .golangci.yml --timeout 5m
 
-.PHONY: lint_pkg.fix
-lint_pkg.fix: lint_pkg_dependencies
-	cd pkg && golangci-lint run -c ../.golangci.yml --timeout 5m --fix
+.PHONY: lint_go.fix
+lint_go.fix: lint_pkg_dependencies
+	golangci-lint run -c .golangci.yml --timeout 5m --fix
 
 .PHONY: lint_pkg_dependencies
 lint_pkg_dependencies:
 	@cd pkg || exit 1; \
-	PKG=$$(grep -r '"github.com/pulumi/pulumi/pkg/v3/[^codegen]' .); \
-	if [ "$$?" -eq 0 ] ; then \
-		echo "Cannot use pkg except for codegen.";\
+	PKG=$$(grep -r '"github.com/pulumi/pulumi/pkg/v3/' . | grep -v 'codegen' | grep -v 'testing'); \
+	if [ -n "$$PKG" ] ; then \
+		echo "Cannot use pkg except for codegen and testing.";\
 		echo "Found $$PKG";\
 		exit 1; \
 	fi
@@ -73,23 +73,23 @@ lint_pkg_dependencies:
 # Run a custom integration test or example.
 # Example: make test_example.aws-java-webserver
 test_example.%:	bin/pulumi-language-java
-	cd tests/examples && PATH="${PWD}/bin:${PATH}" go test -run "TestExamples/^$*$$" -test.v
+	cd tests/examples && PATH="${PWD}/bin:${PATH}" go test -run "TestExamples/^$*$$"
 
 # Test a single template, e.g.:
 #     make test_template.java-gradle
 test_template.%: bin/pulumi-language-java
-	cd tests/templates && PATH="${PWD}/bin:${PATH}" go test -run "TestTemplates/^$*$$" -test.v
+	cd tests/templates && PATH="${PWD}/bin:${PATH}" go test -run "TestTemplates/^$*$$"
 
 test_templates: bin/pulumi-language-java
-	cd tests/templates && PATH="${PWD}/bin:${PATH}" go test -test.v
+	cd tests/templates && PATH="${PWD}/bin:${PATH}" go test
 
 # Test a single integration, s.g.:
 #     make test_integration.stack-reference
 test_integration.%: bin/pulumi-language-java
-	cd tests/integration && PATH="${PWD}/bin:${PATH}" go test -run "TestIntegrations/^$*$$" -test.v
+	cd tests/integration && PATH="${PWD}/bin:${PATH}" go test -run "TestIntegrations/^$*$$"
 
 test_integrations: bin/pulumi-language-java
-	cd tests/integration && PATH="${PWD}/bin:${PATH}" go test -test.v
+	cd tests/integration && PATH="${PWD}/bin:${PATH}" go test
 
 codegen_tests::
 	cd ./pkg/codegen/java && go test ./...
@@ -116,3 +116,11 @@ clone_templates::
 
 clone_examples::
 	git clone https://github.com/pulumi/examples.git
+
+.PHONY: changelog
+changelog:
+	changie new
+
+.PHONY: renovate
+renovate:
+	./scripts/renovate-changelog.sh "$(DEP)" "$(VERSION)" "$(FILE)"

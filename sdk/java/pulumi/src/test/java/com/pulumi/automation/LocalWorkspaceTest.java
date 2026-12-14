@@ -36,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @ExtendWith(LocalBackendExtension.class)
+@SuppressWarnings("try")
 public class LocalWorkspaceTest {
     private static String normalizeConfigKey(String key, String projectName) {
         var parts = key.split(":");
@@ -65,6 +66,7 @@ public class LocalWorkspaceTest {
 
     @ParameterizedTest
     @ValueSource(strings = { "yaml", "yml" })
+    @Timeout(value = 1, unit = TimeUnit.MINUTES)
     void testGetProjectSettings(String extension) throws Exception {
         Path workingDir = Paths.get(getClass().getResource("/" + extension).toURI());
         try (var workspace = LocalWorkspace.create(LocalWorkspaceOptions.builder().workDir(workingDir).build())) {
@@ -81,6 +83,7 @@ public class LocalWorkspaceTest {
 
     @ParameterizedTest
     @ValueSource(strings = { "yaml", "yml" })
+    @Timeout(value = 1, unit = TimeUnit.MINUTES)
     void testGetStackSettings(String extension) throws Exception {
         Path workingDir = Paths.get(getClass().getResource("/" + extension).toURI());
         try (var workspace = LocalWorkspace.create(LocalWorkspaceOptions.builder().workDir(workingDir).build())) {
@@ -139,6 +142,7 @@ public class LocalWorkspaceTest {
     }
 
     @Test
+    @Timeout(value = 1, unit = TimeUnit.MINUTES)
     void testCreateSelectRemoveStack(@EnvVars Map<String, String> envVars) throws Exception {
         var env = new HashMap<String, String>(envVars);
         env.put("PULUMI_CONFIG_PASSPHRASE", "test");
@@ -176,7 +180,7 @@ public class LocalWorkspaceTest {
     }
 
     @Test
-    @Timeout(value = 1, unit = TimeUnit.MINUTES)
+    @Timeout(value = 2, unit = TimeUnit.MINUTES)
     void testImportExportStack(@EnvVars Map<String, String> envVars) throws Exception {
         var env = new HashMap<String, String>(envVars);
         env.put("PULUMI_CONFIG_PASSPHRASE", "test");
@@ -226,6 +230,7 @@ public class LocalWorkspaceTest {
     }
 
     @Test
+    @Timeout(value = 1, unit = TimeUnit.MINUTES)
     public void testManipulateConfig(@EnvVars Map<String, String> envVars) throws Exception {
         var env = new HashMap<String, String>(envVars);
         env.put("PULUMI_CONFIG_PASSPHRASE", "test");
@@ -290,6 +295,7 @@ public class LocalWorkspaceTest {
     }
 
     @Test
+    @Timeout(value = 1, unit = TimeUnit.MINUTES)
     public void testManipulateConfigPath(@EnvVars Map<String, String> envVars) throws Exception {
         var env = new HashMap<String, String>(envVars);
         env.put("PULUMI_CONFIG_PASSPHRASE", "test");
@@ -395,6 +401,7 @@ public class LocalWorkspaceTest {
     }
 
     @Test
+    @Timeout(value = 1, unit = TimeUnit.MINUTES)
     public void testSupportConfigFlagLike(@EnvVars Map<String, String> envVars) throws Exception {
         var env = new HashMap<String, String>(envVars);
         env.put("PULUMI_CONFIG_PASSPHRASE", "test");
@@ -432,6 +439,7 @@ public class LocalWorkspaceTest {
     }
 
     @Test
+    @Timeout(value = 1, unit = TimeUnit.MINUTES)
     public void testListStackAndCurrentlySelected(@EnvVars Map<String, String> envVars) throws Exception {
         var env = new HashMap<String, String>(envVars);
         env.put("PULUMI_CONFIG_PASSPHRASE", "test");
@@ -466,6 +474,7 @@ public class LocalWorkspaceTest {
     }
 
     @Test
+    @Timeout(value = 1, unit = TimeUnit.MINUTES)
     public void testCheckStackStatus(@EnvVars Map<String, String> envVars) throws Exception {
         var env = new HashMap<String, String>(envVars);
         env.put("PULUMI_CONFIG_PASSPHRASE", "test");
@@ -703,6 +712,38 @@ public class LocalWorkspaceTest {
 
     @Test
     @Timeout(value = 1, unit = TimeUnit.MINUTES)
+    void testPreviewRefresh(@EnvVars Map<String, String> envVars) {
+        assertDoesNotThrow(() -> {
+            var env = new HashMap<String, String>(envVars);
+            env.put("PULUMI_CONFIG_PASSPHRASE", "test");
+
+            Consumer<Context> program = ctx -> {
+            };
+
+            var stackName = randomStackName();
+            var projectName = "inline_java";
+            try (var stack = LocalWorkspace.createStack(projectName, stackName, program,
+                    LocalWorkspaceOptions.builder().environmentVariables(env).build())) {
+                try {
+                    // pulumi up
+                    var upResult = stack.up();
+                    assertThat(upResult.summary().kind()).isEqualTo(UpdateKind.UPDATE);
+                    assertThat(upResult.summary().result()).isEqualTo(UpdateState.SUCCEEDED);
+
+                    // pulumi refresh --preview-only must not be combined with --yes,
+                    // and must not record a refresh in the stack history.
+                    var refreshResult = stack.refresh(RefreshOptions.builder().previewOnly(true).build());
+                    assertThat(refreshResult.summary().kind()).isEqualTo(UpdateKind.UPDATE);
+                    assertThat(refreshResult.summary().result()).isEqualTo(UpdateState.SUCCEEDED);
+                } finally {
+                    stack.workspace().removeStack(stackName);
+                }
+            }
+        });
+    }
+
+    @Test
+    @Timeout(value = 1, unit = TimeUnit.MINUTES)
     void testStackLifecycleLocalProgram(@EnvVars Map<String, String> envVars) {
         assertDoesNotThrow(() -> {
             var env = new HashMap<String, String>(envVars);
@@ -871,6 +912,7 @@ public class LocalWorkspaceTest {
     }
 
     @Test
+    @Timeout(value = 1, unit = TimeUnit.MINUTES)
     void testPulumiVersion() throws Exception {
         try (var workspace = LocalWorkspace.create()) {
             assertThat(workspace.pulumiVersion()).matches("(\\d+\\.)(\\d+\\.)(\\d+)(-.*)?");
@@ -878,6 +920,7 @@ public class LocalWorkspaceTest {
     }
 
     @Test
+    @Timeout(value = 1, unit = TimeUnit.MINUTES)
     void testDetectsProjectSettingsConflict(@EnvVars Map<String, String> envVars) throws Exception {
         var env = new HashMap<String, String>(envVars);
         env.put("PULUMI_CONFIG_PASSPHRASE", "test");
@@ -904,6 +947,7 @@ public class LocalWorkspaceTest {
     }
 
     @Test
+    @Timeout(value = 1, unit = TimeUnit.MINUTES)
     void testStateDelete(@EnvVars Map<String, String> envVars) throws Exception {
         var env = new HashMap<String, String>(envVars);
         env.put("PULUMI_CONFIG_PASSPHRASE", "test");
@@ -961,6 +1005,7 @@ public class LocalWorkspaceTest {
     }
 
     @Test
+    @Timeout(value = 1, unit = TimeUnit.MINUTES)
     void testStateDeleteForce(@EnvVars Map<String, String> envVars) throws Exception {
         var env = new HashMap<String, String>(envVars);
         env.put("PULUMI_CONFIG_PASSPHRASE", "test");

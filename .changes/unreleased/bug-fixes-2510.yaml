@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: Cast null list elements to the list element type so optional-typed config list defaults compile in Java programgen
+time: 2026-12-14T00:00:00.000000+00:00
+custom:
+  PR: "2510"

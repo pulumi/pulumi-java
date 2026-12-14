@@ -74,7 +74,7 @@ def genPulumiResources = tasks.register('genPulumiResources') {
             parameterization {
                 name "pkg"
                 version resolvedVersion
-                value "cGtn"
+                value 'cGtn'
             }
         }
         def infoJson = builder.toPrettyString()
@@ -100,7 +100,7 @@ publishing {
                 inceptionYear = ""
                 name = ""
                 packaging = "jar"
-                description = "test description"
+                description = $/test description/$
 
                 url = "https://github.com/pulumi/pulumi-java"
 

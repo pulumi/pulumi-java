@@ -19,6 +19,8 @@ def resolvedVersion = System.getenv("PACKAGE_VERSION") ?:
     (project.version == "unspecified"
          {{- if .Parameterization }}
          ? "{{ .Parameterization.Version }}"
+         {{- else if .ExtensionParameterization }}
+         ? "{{ .ExtensionParameterization.Version }}"
          {{- else }}
          ? "{{ .Version }}"
          {{- end }}
@@ -97,7 +99,14 @@ def genPulumiResources = tasks.register('genPulumiResources') {
             parameterization {
                 name "{{ .Parameterization.Name }}"
                 version resolvedVersion
-                value "{{ .Parameterization.Value }}"
+                value {{ .Parameterization.Value }}
+            }
+            {{- else if .ExtensionParameterization }}
+            version "{{ .Version }}"
+            extensionParameterization {
+                name "{{ .ExtensionParameterization.Name }}"
+                version resolvedVersion
+                value {{ .ExtensionParameterization.Value }}
             }
             {{- else }}
             version resolvedVersion
@@ -118,6 +127,8 @@ publishing {
             groupId = "{{ .GroupID }}"
             {{- if .Parameterization }}
             artifactId = "{{ .Parameterization.Name }}"
+            {{- else if .ExtensionParameterization }}
+            artifactId = "{{ .ExtensionParameterization.Name }}"
             {{- else }}
             artifactId = "{{ .Name }}"
             {{- end }}
@@ -130,7 +141,7 @@ publishing {
                 inceptionYear = "{{ .ProjectInceptionYear }}"
                 name = "{{ .ProjectName }}"
                 packaging = "jar"
-                description = "{{ .ProjectDescription }}"
+                description = {{ groovyDescription .ProjectDescription }}
 
                 url = "{{ .ProjectURL }}"
 

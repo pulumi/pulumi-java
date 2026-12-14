@@ -119,6 +119,22 @@ func (g *generator) GenAnonymousFunctionExpression(w io.Writer, expr *model.Anon
 }
 
 func (g *generator) GenBinaryOpExpression(w io.Writer, expr *model.BinaryOpExpression) {
+	if (expr.Operation == hclsyntax.OpEqual || expr.Operation == hclsyntax.OpNotEqual) &&
+		(unwrapOptional(expr.LeftOperand.Type()).Equals(model.StringType) ||
+			unwrapOptional(expr.RightOperand.Type()).Equals(model.StringType)) {
+		// Java's == compares string identities, not their values. Use a null-safe comparison
+		// unless the left operand is a non-optional string.
+		if expr.Operation == hclsyntax.OpNotEqual {
+			g.Fgen(w, "!")
+		}
+		if expr.LeftOperand.Type().Equals(model.StringType) {
+			g.Fgenf(w, "%.20v.equals(%v)", expr.LeftOperand, expr.RightOperand)
+		} else {
+			g.Fgenf(w, "java.util.Objects.equals(%v, %v)", expr.LeftOperand, expr.RightOperand)
+		}
+		return
+	}
+
 	opstr, precedence := "", g.GetPrecedence(expr)
 	switch expr.Operation {
 	case hclsyntax.OpAdd:
@@ -155,7 +171,7 @@ func (g *generator) GenBinaryOpExpression(w io.Writer, expr *model.BinaryOpExpre
 }
 
 func (g *generator) GenConditionalExpression(w io.Writer, expr *model.ConditionalExpression) {
-	g.Fgenf(w, "%.4v ? %.4v : %.4v", expr.Condition, expr.TrueResult, expr.FalseResult)
+	g.Fgenf(w, "%.4o ? %.4v : %.4v", expr.Condition, expr.TrueResult, expr.FalseResult)
 }
 
 func (g *generator) GenForExpression(w io.Writer, _ *model.ForExpression) {
@@ -166,9 +182,13 @@ func (g *generator) genApply(w io.Writer, expr *model.FunctionCallExpression) {
 	// Extract the list of outputs and the continuation expression from the `__apply` arguments.
 	applyArgs, then := pcl.ParseApplyCall(expr)
 
+	method := "applyValue"
+	if traversesResource(then.Body) {
+		method = "apply"
+	}
+
 	if len(applyArgs) == 1 {
-		// If we only have a single output, just generate a normal `.applyValue`
-		g.Fgenf(w, "%.v.applyValue(%.v)", applyArgs[0], then)
+		g.Fgenf(w, "%.v.%s(%.v)", applyArgs[0], method, then)
 	} else {
 		// Otherwise, generate a call to `Output.tuple(...)`.
 		g.Fgen(w, "Output.tuple(")
@@ -179,8 +199,28 @@ func (g *generator) genApply(w io.Writer, expr *model.FunctionCallExpression) {
 			g.Fgenf(w, "%.v", o)
 		}
 
-		g.Fgenf(w, ").applyValue(%.v)", then)
+		g.Fgenf(w, ").%s(%.v)", method, then)
 	}
+}
+
+// traversesResource reports whether expr reads a property of a resource. The Java getters of a resource return
+// outputs, so an apply that returns such a property must flatten its result. PCL does not show this in the type of
+// expr, because pcl.RewriteApplies resolves the outputs of every traversal part.
+func traversesResource(expr model.Expression) bool {
+	traversal, ok := expr.(*model.ScopeTraversalExpression)
+	if !ok {
+		return false
+	}
+	for _, part := range traversal.Parts[:len(traversal.Parts)-1] {
+		if obj, ok := model.GetTraversableType(part).(*model.ObjectType); ok {
+			for _, a := range obj.Annotations {
+				if _, ok := a.(*schema.ResourceType); ok {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func (g *generator) genRange(w io.Writer, call *model.FunctionCallExpression, entries bool) {
@@ -220,27 +260,90 @@ func (g *generator) genIntrinsic(w io.Writer, from model.Expression, to model.Ty
 		targetType = output.ElementType
 	}
 
-	if targetType.Equals(model.NumberType) {
+	// Dynamic values land in Java as `Object` (e.g. from `Map<String, Object>.get`),
+	// so converting to a concrete type needs an explicit cast for arithmetic to compile.
+	// LowerConversion leaves a dynamic value's target as it is, so the target may still be
+	// the union of a plain type and its eventual forms, such as `union(number, output(number))`.
+	// Resolving the eventuals collapses that union to the plain type the cast needs.
+	fromType := unwrapOptional(model.ResolveOutputs(from.Type()))
+	if fromType == model.DynamicType {
+		switch castType := model.ResolveOutputs(targetType); {
+		case castType.Equals(model.NumberType):
+			g.Fgenf(w, "((Number) %.v).doubleValue()", from)
+			return
+		case castType.Equals(model.IntType):
+			g.Fgenf(w, "((Number) %.v).intValue()", from)
+			return
+		case castType.Equals(model.BoolType):
+			g.Fgenf(w, "((Boolean) %.v)", from)
+			return
+		case castType.Equals(model.StringType):
+			g.Fgenf(w, "((String) %.v)", from)
+			return
+		}
+	}
+
+	if targetType.Equals(model.NumberType) || targetType.Equals(model.IntType) {
 		if schemaType, ok := pcl.GetSchemaForType(to); ok {
 			if inputType, ok := schemaType.(*schema.InputType); ok {
 				schemaType = inputType.ElementType
 			}
 
-			if expr, ok := from.(*model.LiteralValueExpression); ok && schemaType == schema.NumberType {
+			if expr, ok := from.(*model.LiteralValueExpression); ok {
 				bf := expr.Value.AsBigFloat()
-				if i, acc := bf.Int64(); acc == big.Exact {
-					g.Fgenf(w, "%d.0", i)
+				if schemaType == schema.NumberType {
+					if i, acc := bf.Int64(); acc == big.Exact {
+						g.Fgenf(w, "%d.0", i)
+						return
+					}
+					f, _ := bf.Float64()
+					g.Fgenf(w, "%g", f)
 					return
 				}
-
-				f, _ := bf.Float64()
-				g.Fgenf(w, "%g", f)
-				return
+				if schemaType == schema.IntType {
+					i, _ := bf.Int64()
+					g.Fgenf(w, "%d", i)
+					return
+				}
 			}
 		}
 	}
 
 	g.Fgenf(w, "%.v", from)
+}
+
+// genMultiArgumentInvokeArgs emits the inputs of a multiArgumentInputs invoke as positional
+// arguments in schema order. The wire format is still a named property bag, so the generated SDK
+// method packs these positional arguments back into that bag. Optional inputs that are omitted are
+// emitted as `null`; every position is supplied so the call resolves to the single positional
+// overload generated for the function.
+func (g *generator) genMultiArgumentInvokeArgs(w io.Writer, expr *model.FunctionCallExpression) {
+	var argsObject *model.ObjectConsExpression
+	if ok, obj, _ := pcl.RecognizeTypedObjectCons(expr.Args[1]); ok {
+		argsObject = obj
+	} else if obj, ok := expr.Args[1].(*model.ObjectConsExpression); ok {
+		argsObject = obj
+	}
+
+	values := map[string]model.Expression{}
+	if argsObject != nil {
+		for _, item := range argsObject.Items {
+			if lit, ok := item.Key.(*model.LiteralValueExpression); ok {
+				values[lit.Value.AsString()] = item.Value
+			}
+		}
+	}
+
+	for i, param := range pcl.SortedFunctionParameters(expr) {
+		if i > 0 {
+			g.Fgen(w, ", ")
+		}
+		if value, ok := values[param.Name]; ok {
+			g.Fgenf(w, "%.v", value)
+		} else {
+			g.Fgen(w, "null")
+		}
+	}
 }
 
 func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionCallExpression) {
@@ -318,17 +421,10 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 	case "file":
 		g.Fgenf(w, "new String(Files.readAllBytes(Paths.get(%v)), StandardCharsets.UTF_8)", expr.Args[0])
 	case "filebase64":
-		g.Fgenf(w, "Base64.getEncoder().encodeToString(Files.readAllBytes(Paths.get(%v)))", expr.Args[0])
+		g.Fgenf(w, "fileBase64(%v)", expr.Args[0])
 	case "filebase64sha256":
-		// Assuming the existence of the following helper method
-		g.Fgenf(w, "computeFileBase64Sha256(%v)", expr.Args[0])
+		g.Fgenf(w, "fileBase64Sha256(%v)", expr.Args[0])
 	case pcl.Invoke:
-		if expr.Signature.MultiArgumentInputs {
-			err := fmt.Errorf("Java program-gen does not implement MultiArgumentInputs for function '%v'",
-				expr.Args[0])
-			panic(err)
-		}
-
 		fullyQualifiedType, funcName := g.functionImportDef(expr.Args[0])
 		if !g.emittedTypeImportSymbols.Has(fullyQualifiedType) {
 			// the fully qualified name isn't emitted
@@ -352,8 +448,7 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 					g.genNewline(w)
 					g.Indented(func() {
 						for _, item := range options.Items {
-							lit := item.Key.(*model.LiteralValueExpression)
-							key := lit.Value.AsString()
+							key := pcl.LiteralValueString(item.Key)
 							if key == "pluginDownloadUrl" {
 								key = "pluginDownloadURL"
 							}
@@ -373,15 +468,19 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 		functionSchema, foundFunction := g.findFunctionSchema(expr.Args[0])
 		if foundFunction {
 			g.Fprintf(w, "%s(", funcName)
-			invokeArgumentsExpr := expr.Args[1]
-			switch invokeArgumentsExpr := invokeArgumentsExpr.(type) {
-			case *model.ObjectConsExpression:
-				argumentsExpr := invokeArgumentsExpr
-				g.genObjectConsExpressionWithTypeName(w, argumentsExpr, functionSchema.Inputs)
-			case *model.FunctionCallExpression:
-				convertArgs, ok := invokeArgumentsExpr.Args[0].(*model.ObjectConsExpression)
-				if ok && invokeArgumentsExpr.Name == pcl.IntrinsicConvert {
-					g.genObjectConsExpressionWithTypeName(w, convertArgs, functionSchema.Inputs)
+			if expr.Signature.MultiArgumentInputs {
+				g.genMultiArgumentInvokeArgs(w, expr)
+			} else {
+				invokeArgumentsExpr := expr.Args[1]
+				switch invokeArgumentsExpr := invokeArgumentsExpr.(type) {
+				case *model.ObjectConsExpression:
+					argumentsExpr := invokeArgumentsExpr
+					g.genObjectConsExpressionWithTypeName(w, argumentsExpr, functionSchema.Inputs)
+				case *model.FunctionCallExpression:
+					convertArgs, ok := invokeArgumentsExpr.Args[0].(*model.ObjectConsExpression)
+					if ok && invokeArgumentsExpr.Name == pcl.IntrinsicConvert {
+						g.genObjectConsExpressionWithTypeName(w, convertArgs, functionSchema.Inputs)
+					}
 				}
 			}
 			generateInvokeOptions()
@@ -406,24 +505,45 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 	case "join":
 		g.Fgenf(w, "String.join(%v, %v)", expr.Args[0], expr.Args[1])
 	case "length":
-		g.Fgenf(w, "%.20v.length()", expr.Args[0])
+		argType := model.ResolveOutputs(expr.Args[0].Type())
+		if model.StringType.AssignableFrom(argType) {
+			g.Fgenf(w, "Strings.length(%.v)", expr.Args[0])
+		} else {
+			g.Fgenf(w, "%.20v.size()", expr.Args[0])
+		}
 	case "lookup":
 		g.Fgenf(w, "%v[%v]", expr.Args[0], expr.Args[1])
 	case "range":
 		g.genRange(w, expr, false)
 	case "readFile":
-		g.Fgenf(w, "Files.readString(Paths.get(%v))", expr.Args[0])
+		g.Fgenf(w, "readFile(%v)", expr.Args[0])
 	case "readDir":
 		g.Fgenf(w, "readDir(%.v)", expr.Args[0])
 	case "secret":
-		g.Fgenf(w, "Output.ofSecret(%v)", expr.Args[0])
+		// We need to unset currentResourcePropertyType to make sure that tuple secrets are wrapped in [].
+		// Otherwise, a secret [1, 2, 3] passed to `secret` would come out as `secret(1, 2, 3)`.
+		oldType := g.currentResourcePropertyType
+		g.currentResourcePropertyType = nil
+		if _, isOutput := expr.Args[0].Type().(*model.OutputType); isOutput {
+			g.Fgenf(w, "%.v.asSecret()", expr.Args[0])
+		} else {
+			g.Fgen(w, "Output.ofSecret(")
+			g.Fgenf(w, "%.v", expr.Args[0])
+			g.Fgen(w, ")")
+		}
+		g.currentResourcePropertyType = oldType
+	case "unsecret":
+		oldType := g.currentResourcePropertyType
+		g.currentResourcePropertyType = nil
+		g.Fgenf(w, "%.v.asPlaintext()", expr.Args[0])
+		g.currentResourcePropertyType = oldType
 	case "split":
-		g.Fgenf(w, "%.20v.split(%v)", expr.Args[1], expr.Args[0])
+		g.Fgenf(w, "Arrays.asList(%.20v.split(%v))", expr.Args[1], expr.Args[0])
 	case "mimeType":
 		g.Fgenf(w, "Files.probeContentType(%v)", expr.Args[0])
-	case "base64encode":
+	case "base64encode", "toBase64":
 		g.Fgenf(w, "Base64.getEncoder().encodeToString(%v.getBytes(StandardCharsets.UTF_8))", expr.Args[0])
-	case "base64decode":
+	case "base64decode", "fromBase64":
 		g.Fgenf(w, "new String(Base64.getDecoder().decode(%v), StandardCharsets.UTF_8)", expr.Args[0])
 	case "toJSON":
 		// Assumes SerializeJson is part of the SDK
@@ -437,6 +557,17 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 	case "sha1":
 		// Assuming the existence of the following helper method located earlier in the preamble
 		g.Fgenf(w, "computeSHA1(%v)", expr.Args[0])
+	case "max", "min":
+		if expr.ExpandFinal {
+			g.genNYI(w, "call %v with an expanded argument", expr.Name)
+			return
+		}
+		// Math.max and Math.min take exactly two arguments, so nest the calls for more arguments.
+		last := len(expr.Args) - 1
+		for _, arg := range expr.Args[:last] {
+			g.Fgenf(w, "Math.%s(%v, ", expr.Name, arg)
+		}
+		g.Fgenf(w, "%v%s", expr.Args[last], strings.Repeat(")", last))
 	case "stack":
 		g.Fgen(w, "Deployment.getInstance().getStackName()")
 	case "project":
@@ -445,6 +576,10 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 		g.Fgenf(w, "%v.output(%v)", expr.Args[0], expr.Args[1])
 	case "organization":
 		g.Fgen(w, "Deployment.getInstance().getOrganizationName()")
+	case "cwd":
+		g.Fgen(w, "System.getProperty(\"user.dir\")")
+	case "rootDirectory":
+		g.Fgen(w, "Deployment.getInstance().getRootDirectory()")
 	default:
 		g.genNYI(w, "call %v", expr.Name)
 	}
@@ -502,42 +637,119 @@ func (g *generator) genJSON(w io.Writer, expr model.Expression) {
 }
 
 func (g *generator) GenIndexExpression(w io.Writer, expr *model.IndexExpression) {
+	if isMapLikeType(unwrapOptional(model.ResolveOutputs(expr.Collection.Type()))) {
+		g.Fgenf(w, "%v.get(%v)", expr.Collection, expr.Key)
+		return
+	}
 	g.Fgenf(w, "%v[%v]", expr.Collection, expr.Key)
 }
 
-func (g *generator) escapeString(v string, verbatim, expressions bool) string {
-	builder := strings.Builder{}
-	for _, c := range v {
-		if !verbatim {
-			if c == '"' || c == '\\' {
-				builder.WriteRune('\\')
-			}
-		}
-		if expressions && (c == '{' || c == '}') {
-			builder.WriteRune(c)
-		}
-		builder.WriteRune(c)
-	}
-	return builder.String()
+func (g *generator) genStringLiteral(w io.Writer, v string) {
+	g.Fgenf(w, "%s", escapedJavaString(v))
 }
 
-func (g *generator) genStringLiteral(w io.Writer, v string) {
-	newlines := strings.Contains(v, "\n")
-	if !newlines {
-		// This string does not contain newlines so we'll generate a regular string literal. Quotes and backslashes
-		// will be escaped in conformance with
-		// https://docs.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/lexical-structure
-		g.Fgen(w, "\"")
-		g.Fgen(w, g.escapeString(v, false, false))
-		g.Fgen(w, "\"")
-	} else {
-		// This string does contain newlines, so we'll generate a verbatim string literal. Quotes will be escaped
-		// in conformance with
-		// https://docs.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/lexical-structure
-		g.Fgen(w, "@\"")
-		g.Fgen(w, g.escapeString(v, true, false))
-		g.Fgen(w, "\"")
+// enumForType returns the underlying *schema.EnumType if t is an enum (possibly wrapped in
+// Optional / Input / Union-with-primitive). Returns nil otherwise.
+func enumForType(t schema.Type) *schema.EnumType {
+	if t == nil {
+		return nil
 	}
+	switch t := codegen.UnwrapType(t).(type) {
+	case *schema.EnumType:
+		return t
+	case *schema.UnionType:
+		for _, e := range t.ElementTypes {
+			if enum := enumForType(e); enum != nil {
+				return enum
+			}
+		}
+	}
+	return nil
+}
+
+// enumMemberRef renders a reference to the enum member whose value matches v, as a
+// fully-qualified Java expression like "com.pulumi.enum_.enums.StringEnum.StringOne".
+// Returns ("", false) if no element matches.
+func enumMemberRef(enumType *schema.EnumType, v cty.Value) (string, bool) {
+	var want interface{}
+	switch v.Type() {
+	case cty.String:
+		want = v.AsString()
+	case cty.Number:
+		if i, acc := v.AsBigFloat().Int64(); acc == big.Exact {
+			want = i
+		} else {
+			f, _ := v.AsBigFloat().Float64()
+			want = f
+		}
+	default:
+		return "", false
+	}
+	for _, el := range enumType.Elements {
+		if enumValuesEqual(el.Value, want) {
+			nameParts := strings.Split(enumType.Token, ":")
+			if len(nameParts) != 3 {
+				return "", false
+			}
+			pkg, module, typeName := nameParts[0], cleanModule(nameParts[1]), names.Title(nameParts[2])
+			namespace := ""
+			if enumType.PackageReference != nil {
+				namespace = enumType.PackageReference.Namespace()
+				// Resolve the module with the schema's moduleFormat, as SDK generation does, so the
+				// reference matches the package the SDK puts the enum in.
+				module = enumType.PackageReference.TokenToModule(enumType.Token)
+			}
+			importPath := pulumiEnumImport(pkg, module, typeName, namespace)
+			memberName, err := names.MakeSafeEnumName(el.Name, typeName)
+			if err != nil {
+				return "", false
+			}
+			return importPath + "." + memberName, true
+		}
+	}
+	return "", false
+}
+
+func enumValuesEqual(a, b interface{}) bool {
+	af, aOk := toFloat64(a)
+	bf, bOk := toFloat64(b)
+	if aOk && bOk {
+		return af == bf
+	}
+	if as, ok := a.(string); ok {
+		if bs, ok := b.(string); ok {
+			return as == bs
+		}
+	}
+	return false
+}
+
+func toFloat64(v interface{}) (float64, bool) {
+	switch n := v.(type) {
+	case int:
+		return float64(n), true
+	case int32:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	case float32:
+		return float64(n), true
+	case float64:
+		return n, true
+	}
+	return 0, false
+}
+
+// pulumiEnumImport returns the fully-qualified Java name of an enum type.
+func pulumiEnumImport(pkg, module, typeName, namespace string) string {
+	if namespace == "" {
+		namespace = "pulumi"
+	}
+	if ignoreModule(module) {
+		return "com." + sanitizeImport(namespace) + "." + sanitizeImport(pkg) + ".enums." + typeName
+	}
+	return "com." + sanitizeImport(namespace) + "." + sanitizeImport(pkg) + "." +
+		sanitizeImport(module) + ".enums." + typeName
 }
 
 func (g *generator) GenLiteralValueExpression(w io.Writer, expr *model.LiteralValueExpression) {
@@ -546,15 +758,36 @@ func (g *generator) GenLiteralValueExpression(w io.Writer, expr *model.LiteralVa
 		typ = cns.Type
 	}
 
+	// If the destination resource property is an enum, emit the enum member
+	// reference (e.g. StringEnum.StringOne) rather than the raw literal.
+	if enumType := enumForType(g.currentResourcePropertyType); enumType != nil {
+		if ref, ok := enumMemberRef(enumType, expr.Value); ok {
+			g.Fgen(w, ref)
+			return
+		}
+	}
+
 	switch typ {
 	case model.BoolType:
 		g.Fgenf(w, "%v", expr.Value.True())
 	case model.NoneType:
 		g.Fgen(w, "null")
+	case model.IntType:
+		bf := expr.Value.AsBigFloat()
+		i, _ := bf.Int64()
+		if g.currentResourcePropertyType == schema.NumberType {
+			g.Fgenf(w, "%d.0", i)
+		} else {
+			g.Fgenf(w, "%d", i)
+		}
 	case model.NumberType:
 		bf := expr.Value.AsBigFloat()
 		if i, acc := bf.Int64(); acc == big.Exact {
-			g.Fgenf(w, "%d", i)
+			if g.currentResourcePropertyType == schema.NumberType {
+				g.Fgenf(w, "%d.0", i)
+			} else {
+				g.Fgenf(w, "%d", i)
+			}
 		} else {
 			f, _ := bf.Float64()
 			g.Fgenf(w, "%g", f)
@@ -590,6 +823,20 @@ func typeName(schemaType schema.Type) string {
 	}
 }
 
+// fullyQualifiedInputTypeName computes the fully qualified Java import path for the given
+// object type used as an input (i.e. *Args).
+func (g *generator) fullyQualifiedInputTypeName(objectType *schema.ObjectType, typeName string) string {
+	nameParts := strings.Split(objectType.Token, ":")
+	contract.Assertf(len(nameParts) >= 3, "expected well-formed object type token, got %q", objectType.Token)
+	pkg, module := nameParts[0], nameParts[1]
+	pkg = extensionPackageName(pkg, objectType.PackageReference)
+	namespace := ""
+	if objectType.PackageReference != nil {
+		namespace = objectType.PackageReference.Namespace()
+	}
+	return pulumiInputImport(pkg, module, typeName, namespace)
+}
+
 // Checks whether the type is an object type
 func isObjectType(schemaType schema.Type) bool {
 	switch schemaType.(type) {
@@ -613,7 +860,7 @@ func (g *generator) typedObjectExprScope(innerType schema.Type, exec func()) {
 // then readStringAttribute("name", expr) would return (true, "john")
 func readStringAttribute(key string, expr *model.ObjectConsExpression) (bool, string) {
 	for _, item := range expr.Items {
-		if key == item.Key.(*model.LiteralValueExpression).Value.AsString() {
+		if key == pcl.LiteralValueString(item.Key) {
 			switch item.Value.(type) {
 			case *model.LiteralValueExpression:
 				return true, item.Value.(*model.LiteralValueExpression).Value.AsString()
@@ -665,13 +912,24 @@ func (g *generator) genObjectConsExpressionWithTypeName(
 			destTypeName = destTypeName + "Args"
 		}
 
+		// If the import for this type was suppressed due to a name collision with another
+		// package, fall back to using the fully qualified name at the usage site.
+		if fq := g.fullyQualifiedInputTypeName(destType, destTypeName); !g.emittedTypeImportSymbols.Has(fq) {
+			destTypeName = fq
+		}
+
+		constProperties := constPropertyNames(destType.Properties)
+
 		g.Fgenf(w, "%s.builder()", destTypeName)
 		g.genNewline(w)
 		g.Indented(func() {
 			for _, item := range expr.Items {
-				lit := item.Key.(*model.LiteralValueExpression)
-				key := names.MakeValidIdentifier(names.LowerCamelCase(lit.Value.AsString()))
-				attributeType := objectProperties[lit.Value.AsString()]
+				propName := pcl.LiteralValueString(item.Key)
+				if constProperties[propName] {
+					continue
+				}
+				key := names.MakeValidIdentifier(names.LowerCamelCase(propName))
+				attributeType := objectProperties[propName]
 				g.genIndent(w)
 				g.typedObjectExprScope(attributeType, func() {
 					g.Fgenf(w, ".%s(%.v)", key, g.lowerExpression(item.Value, item.Value.Type()))
@@ -695,6 +953,10 @@ func (g *generator) genObjectConsExpressionWithTypeName(
 		g.genObjectConsExpressionWithTypeName(w, expr, innerType)
 	default:
 		// generate map, usually for tags of type Map<String, String>
+		// Clear currentResourcePropertyType so nested expressions (e.g. tuple cons) generate
+		// their own wrappers like List.of().
+		savedType := g.currentResourcePropertyType
+		g.currentResourcePropertyType = nil
 		if len(expr.Items) == 1 {
 			firstItem := expr.Items[0]
 			// a map of one entry, generate a one-liner:
@@ -713,13 +975,21 @@ func (g *generator) genObjectConsExpressionWithTypeName(
 			})
 			g.Fgenf(w, "%s)", g.Indent)
 		}
+		g.currentResourcePropertyType = savedType
 	}
 }
 
-func (g *generator) genRelativeTraversal(w io.Writer,
-	traversal hcl.Traversal, _ []model.Traversable, _ *schema.ObjectType,
+func (g *generator) genRelativeTraversal(w io.Writer, traversal hcl.Traversal,
+	parts []model.Traversable, root string,
 ) {
-	for _, part := range traversal {
+	hasParts := len(parts) >= len(traversal)+1
+	fmt.Fprint(w, root)
+	for i, part := range traversal {
+		var sourceType model.Type
+		if hasParts {
+			sourceType = unwrapOptional(model.GetTraversableType(parts[i]))
+		}
+
 		var key cty.Value
 		switch part := part.(type) {
 		case hcl.TraverseAttr:
@@ -730,38 +1000,82 @@ func (g *generator) genRelativeTraversal(w io.Writer,
 			contract.Failf("unexpected traversal part of type %T (%v)", part, part.SourceRange())
 		}
 
-		// TODO: what do we do with optionals in Java
-		// if model.IsOptionalType(model.GetTraversableType(parts[i])) {
-		// 	g.Fgen(w, "?")
-		// }
-
 		switch key.Type() {
 		case cty.String:
-			g.Fgenf(w, ".%s()", key.AsString())
+			if isMapLikeType(sourceType) {
+				g.Fgenf(w, ".get(%s)", escapedJavaString(key.AsString()))
+			} else {
+				// Match the getter names the SDK generator emits, which escape Java keywords (default -> default_).
+				g.Fgenf(w, ".%s()", names.Ident(key.AsString()).AsProperty().Getter())
+			}
 		case cty.Number:
 			idx, _ := key.AsBigFloat().Int64()
-			g.Fgenf(w, "[%d]", idx)
+			if isListLikeType(sourceType) {
+				g.Fgenf(w, ".get(%d)", idx)
+			} else {
+				g.Fgenf(w, "[%d]", idx)
+			}
 		default:
 			contract.Failf("unexpected traversal key of type %T (%v)", key, key.AsString())
 		}
 	}
 }
 
+// isMapLikeType reports whether attribute access on this PCL type should lower
+// to `.get("key")`. `*model.ObjectType` keeps generated `.attr()` getters —
+// `object(...)` configs are synthesized as POJOs and `range`-style synthetic
+// objects already use method accessors. Callers must unwrap optionals first.
+func isMapLikeType(t model.Type) bool {
+	if _, ok := t.(*model.MapType); ok {
+		return true
+	}
+	return t == model.DynamicType
+}
+
+// isListLikeType reports whether numeric indexing on a value of this PCL type
+// should be lowered to `.get(idx)` (Java `List`) rather than `[idx]` (array).
+// Callers must unwrap optionals first.
+func isListLikeType(t model.Type) bool {
+	switch t.(type) {
+	case *model.ListType, *model.TupleType:
+		return true
+	}
+	return false
+}
+
+// unwrapOptional strips a `union(T, none)` wrapper the PCL binder applies to
+// nullable property types, returning T. Non-optional unions and non-unions pass
+// through unchanged.
+func unwrapOptional(t model.Type) model.Type {
+	u, ok := t.(*model.UnionType)
+	if !ok {
+		return t
+	}
+	var inner model.Type
+	for _, arm := range u.ElementTypes {
+		if arm == model.NoneType {
+			continue
+		}
+		if inner != nil {
+			return t
+		}
+		inner = arm
+	}
+	if inner == nil {
+		return t
+	}
+	return inner
+}
+
 func (g *generator) GenRelativeTraversalExpression(w io.Writer, expr *model.RelativeTraversalExpression) {
-	g.Fgenf(w, "%.20v", expr.Source)
-	g.genRelativeTraversal(w, expr.Traversal, expr.Parts, nil)
+	var buf strings.Builder
+	g.Fgenf(&buf, "%.20v", expr.Source)
+	g.genRelativeTraversal(w, expr.Traversal, expr.Parts, buf.String())
 }
 
 func (g *generator) GenScopeTraversalExpression(w io.Writer, expr *model.ScopeTraversalExpression) {
 	rootName := names.MakeValidIdentifier(expr.RootName)
-	g.Fgen(w, rootName)
-	var objType *schema.ObjectType
-	if resource, ok := expr.Parts[0].(*pcl.Resource); ok {
-		if schemaType, ok := pcl.GetSchemaForType(resource.InputType); ok {
-			objType, _ = schemaType.(*schema.ObjectType)
-		}
-	}
-	g.genRelativeTraversal(w, expr.Traversal.SimpleSplit().Rel, expr.Parts, objType)
+	g.genRelativeTraversal(w, expr.Traversal.SimpleSplit().Rel, expr.Parts, rootName)
 }
 
 func (g *generator) GenSplatExpression(w io.Writer, expr *model.SplatExpression) {
@@ -847,20 +1161,39 @@ func (g *generator) GenTupleConsExpression(w io.Writer, expr *model.TupleConsExp
 	}
 
 	if g.currentResourcePropertyType == nil {
-		// we are dealing with an untyped array
-		// generate `List.of(...)`
-		g.Fgen(w, "List.of(")
+		// Arrays.asList() is used instead of List.of() because List.of() does not permit null elements.
+		// Elements may be null at runtime even if not literal nulls (e.g. variables).
+		g.Fgen(w, "Arrays.asList(")
+	}
+
+	nullCast := "(Object) null"
+	if g.currentResourcePropertyType == nil {
+		if elementType := tupleElementTypeName(expr); elementType != "" {
+			nullCast = "(" + elementType + ") null"
+		}
+	}
+
+	// Generate each element against the array's element type, so that an
+	// element is typed the same way a scalar property would be (for example,
+	// a string literal in a list of enums becomes the enum member).
+	genElement := func(w io.Writer, value model.Expression) {
+		g.genNullableTupleElement(w, value, nullCast)
+	}
+	if arrayType, ok := codegen.UnwrapType(g.currentResourcePropertyType).(*schema.ArrayType); ok {
+		genElement = func(w io.Writer, value model.Expression) {
+			g.typedObjectExprScope(codegen.UnwrapType(arrayType.ElementType), func() {
+				g.genNullableTupleElement(w, value, nullCast)
+			})
+		}
 	}
 
 	if len(expr.Expressions) == 0 {
-		// empty list
 		closeList()
 		return
 	}
 
 	if len(expr.Expressions) == 1 {
-		// simple case, just write the first element
-		g.Fgenf(w, "%.v", expr.Expressions[0])
+		genElement(w, expr.Expressions[0])
 		closeList()
 		return
 	}
@@ -870,14 +1203,16 @@ func (g *generator) GenTupleConsExpression(w io.Writer, expr *model.TupleConsExp
 	g.Indented(func() {
 		for index, value := range expr.Expressions {
 			if index == 0 {
-				// first expression, no need for a new line
-				g.Fgenf(w, "%s%.v,", g.Indent, value)
+				g.Fgenf(w, "%s", g.Indent)
+				genElement(w, value)
+				g.Fgen(w, ",")
 			} else if index == len(expr.Expressions)-1 {
-				// last element, no trailing comma
-				g.Fgenf(w, "\n%s%.v", g.Indent, value)
+				g.Fgenf(w, "\n%s", g.Indent)
+				genElement(w, value)
 			} else {
-				// elements in between: new line and trailing comma
-				g.Fgenf(w, "\n%s%.v,", g.Indent, value)
+				g.Fgenf(w, "\n%s", g.Indent)
+				genElement(w, value)
+				g.Fgen(w, ",")
 			}
 		}
 	})
@@ -885,6 +1220,58 @@ func (g *generator) GenTupleConsExpression(w io.Writer, expr *model.TupleConsExp
 	closeList()
 }
 
-func (g *generator) GenUnaryOpExpression(w io.Writer, _ *model.UnaryOpExpression) {
-	g.genNYI(w, "GenUnaryOpExpression") // TODO
+// genNullableTupleElement generates a tuple element, casting null literals with
+// nullCast to avoid ambiguity with varargs in Arrays.asList() and to type the list.
+func (g *generator) genNullableTupleElement(w io.Writer, expr model.Expression, nullCast string) {
+	if lit, ok := expr.(*model.LiteralValueExpression); ok && lit.Value.IsNull() {
+		g.Fgen(w, nullCast)
+	} else {
+		g.Fgenf(w, "%.v", expr)
+	}
+}
+
+func tupleElementTypeName(expr *model.TupleConsExpression) string {
+	typeName := ""
+	for _, element := range expr.Expressions {
+		if lit, ok := element.(*model.LiteralValueExpression); ok && lit.Value.IsNull() {
+			continue
+		}
+		elementType := model.ResolveOutputs(element.Type())
+		if constType, ok := elementType.(*model.ConstType); ok {
+			elementType = constType.Type
+		}
+		if !isScalarType(elementType) {
+			return ""
+		}
+		name := javaErasedTypeName(elementType)
+		if typeName == "" {
+			typeName = name
+		} else if typeName != name {
+			return ""
+		}
+	}
+	return typeName
+}
+
+func isScalarType(t model.Type) bool {
+	switch unwrapOptional(t) {
+	case model.BoolType, model.IntType, model.NumberType, model.StringType:
+		return true
+	}
+	return false
+}
+
+func (g *generator) GenUnaryOpExpression(w io.Writer, expr *model.UnaryOpExpression) {
+	var opstr string
+	switch expr.Operation {
+	case hclsyntax.OpLogicalNot:
+		opstr = "!"
+	case hclsyntax.OpNegate:
+		opstr = "-"
+	default:
+		g.genNYI(w, "GenUnaryOpExpression")
+		return
+	}
+	precedence := g.GetPrecedence(expr)
+	g.Fgenf(w, "%[2]v%.[1]*[3]v", precedence, opstr, expr.Operand)
 }

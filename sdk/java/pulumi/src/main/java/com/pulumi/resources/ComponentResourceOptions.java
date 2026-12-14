@@ -30,7 +30,7 @@ public final class ComponentResourceOptions extends ResourceOptions implements C
             @Nullable Output<String> id,
             @Nullable Resource parent,
             @Nullable Output<List<Resource>> dependsOn,
-            boolean protect,
+            @Nullable Boolean protect,
             @Nullable List<String> ignoreChanges,
             @Nullable String version,
             @Nullable CustomTimeouts customTimeouts,
@@ -38,12 +38,15 @@ public final class ComponentResourceOptions extends ResourceOptions implements C
             @Nullable List<Output<Alias>> aliases,
             @Nullable String urn,
             @Nullable List<String> replaceOnChanges,
-            boolean retainOnDelete,
+            @Nullable Boolean retainOnDelete,
             @Nullable String pluginDownloadURL,
-            @Nullable List<ProviderResource> providers
+            @Nullable List<String> hideDiffs,
+            @Nullable List<ProviderResource> providers,
+            @Nullable List<Resource> replaceWith,
+            @Nullable Output<?> replacementTrigger
     ) {
         super(id, parent, dependsOn, protect, ignoreChanges, version, null /* use providers instead */, customTimeouts,
-                resourceTransformations, aliases, urn, replaceOnChanges, retainOnDelete, pluginDownloadURL);
+                resourceTransformations, aliases, urn, replaceOnChanges, retainOnDelete, pluginDownloadURL, hideDiffs, replaceWith, replacementTrigger);
         this.providers = providers;
         Objects.requireNullState(this.provider, () -> "expected 'provider' to be null, use 'providers' instead");
     }
@@ -107,7 +110,10 @@ public final class ComponentResourceOptions extends ResourceOptions implements C
                 copyNullableList(this.replaceOnChanges),
                 this.retainOnDelete,
                 this.pluginDownloadURL,
-                copyNullableList(this.providers) // TODO: should we also invoke copy() on the items?
+                copyNullableList(this.hideDiffs),
+                copyNullableList(this.providers), // TODO: should we also invoke copy() on the items?
+                copyNullableList(this.replaceWith),
+                this.replacementTrigger
         );
     }
 

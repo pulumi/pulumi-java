@@ -16,7 +16,6 @@ import com.pulumi.serialization.internal.Serializer;
 import com.pulumi.test.Mocks;
 import pulumirpc.Resource.ResourceCallRequest;
 import pulumirpc.Provider.CallResponse;
-import pulumirpc.Provider.InvokeResponse;
 import pulumirpc.Resource.ReadResourceRequest;
 import pulumirpc.Resource.ReadResourceResponse;
 import pulumirpc.Resource.RegisterPackageRequest;
@@ -24,6 +23,7 @@ import pulumirpc.Resource.RegisterPackageResponse;
 import pulumirpc.Resource.RegisterResourceOutputsRequest;
 import pulumirpc.Resource.RegisterResourceRequest;
 import pulumirpc.Resource.RegisterResourceResponse;
+import pulumirpc.Resource.ResourceInvokeResponse;
 import pulumirpc.Resource.SupportsFeatureRequest;
 import pulumirpc.Resource.SupportsFeatureResponse;
 
@@ -65,7 +65,7 @@ public class MockMonitor implements Monitor {
     }
 
     @Override
-    public CompletableFuture<InvokeResponse> invokeAsync(pulumirpc.Resource.ResourceInvokeRequest request) {
+    public CompletableFuture<ResourceInvokeResponse> invokeAsync(pulumirpc.Resource.ResourceInvokeRequest request) {
         var args = deserializeToMap(request.getArgs());
 
         CompletableFuture<Map<String, Object>> toBeSerialized;
@@ -82,7 +82,7 @@ public class MockMonitor implements Monitor {
 
         return toBeSerialized
                 .thenCompose(this::serializeToStruct)
-                .thenApply(struct -> InvokeResponse.newBuilder().setReturn(struct).build());
+                .thenApply(struct -> ResourceInvokeResponse.newBuilder().setReturn(struct).build());
     }
 
     @Override
@@ -214,16 +214,22 @@ public class MockMonitor implements Monitor {
 
     private CompletableFuture<ImmutableMap<String, Object>> serializeToMap(Object o) {
         if (o instanceof Map) {
-            o = ImmutableMap.copyOf((Map<String, Object>) o); // defensive copy
+            @SuppressWarnings("unchecked")
+            Map<String, Object> m = (Map<String, Object>) o;
+            o = ImmutableMap.copyOf(m); // defensive copy
         }
         if (o instanceof List) {
-            o = ImmutableList.copyOf((List<Object>) o);
+            @SuppressWarnings("unchecked")
+            List<Object> l = (List<Object>) o;
+            o = ImmutableList.copyOf(l);
         }
         var objectType = o == null ? Void.class : o.getClass();
         return serializer.serializeAsync("MockMonitor", o, true)
                 .thenApply(result -> {
                             if (result instanceof Map) {
-                                return ImmutableMap.copyOf((Map<String, Object>) result);
+                                @SuppressWarnings("unchecked")
+                                Map<String, Object> rm = (Map<String, Object>) result;
+                                return ImmutableMap.copyOf(rm);
                             } else {
                                 throw new UnsupportedOperationException(String.format(
                                         "'%s' is not a supported result type, with argument '%s'",

@@ -5,8 +5,8 @@ import com.pulumi.Pulumi;
 import com.pulumi.core.Output;
 import com.pulumi.resources.StackReference;
 import com.pulumi.resources.StackReferenceArgs;
-import java.util.List;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Map;
 import java.io.File;
 import java.nio.file.Files;
@@ -24,5 +24,6 @@ public class App {
 
         ctx.export("plain", ref.output("plain"));
         ctx.export("secret", ref.output("secret"));
+        ctx.export("secret_unsecret", ref.output("secret").asPlaintext());
     }
 }

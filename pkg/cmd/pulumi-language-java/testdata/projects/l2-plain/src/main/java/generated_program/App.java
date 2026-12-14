@@ -7,8 +7,8 @@ import com.pulumi.plain.Resource;
 import com.pulumi.plain.ResourceArgs;
 import com.pulumi.plain.inputs.DataArgs;
 import com.pulumi.plain.inputs.InnerDataArgs;
-import java.util.List;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Map;
 import java.io.File;
 import java.nio.file.Files;
@@ -47,6 +47,36 @@ public class App {
                     Map.entry("y", "200")
                 ))
                 .build())
+            .dataList(InnerDataArgs.builder()
+                .boolean_(true)
+                .float_(3.14)
+                .integer(42)
+                .string("Plain")
+                .boolArray(true)
+                .stringMap(Map.of("one", "partridge"))
+                .build())
+            .build());
+
+        var emptyListRes = new Resource("emptyListRes", ResourceArgs.builder()
+            .data(DataArgs.builder()
+                .innerData(InnerDataArgs.builder()
+                    .boolean_(false)
+                    .float_(0.0)
+                    .integer(0)
+                    .string("")
+                    .boolArray()
+                    .stringMap(Map.ofEntries(
+                    ))
+                    .build())
+                .boolean_(false)
+                .float_(0.0)
+                .integer(0)
+                .string("")
+                .boolArray()
+                .stringMap(Map.ofEntries(
+                ))
+                .build())
+            .dataList()
             .build());
 
     }

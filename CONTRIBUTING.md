@@ -37,18 +37,17 @@ to make sure your issue is unique, to lighten the triage burden on our maintaine
 
 ### Setting up your development environment
 
-You will want to install the following on your machine:
+This repo uses [mise](https://mise.jdx.dev/) to manage tool versions (Go, JDK, Gradle, Maven, etc.). Install mise and run `mise install` to get the correct versions. See `.mise.toml` for the full list.
 
-- JDK 17
-- Gradle Build Tool 8.8
-- Apache Maven 3.8.4
-- Go 1.22
+You will also need:
+
 - Pulumi CLI 3.30.0 or higher
 
 ### Preparing a pull request
 
 1. Ensure running `make` passes with no issues.
 2. Run `make codegen_tests_update` if anything related to codegen has been changed.
+3. We require a changelog entry for all PRs that aren't labeled `impact/no-changelog-required`. To generate a new changelog entry, run `make changelog` and follow the prompts on screen.
 
 ### Understanding the repo structure
 
@@ -62,15 +61,9 @@ You will want to install the following on your machine:
 - `tests/examples` contain a few example programs and Go test
   automation that exercises them regularly in a CI context
 
-- `templates` define starter project templates
-
 - `pulumi` is a Git submodule reference to a copy of `pulumi/pulumi`
   with the purpose of consuming protobuf definitions that declare SDK
   and provider interfaces
-
-- `providers` contain Java SDKs built for major cloud providers using
-  the Pulumi codegen technology; the generated code is checked in to
-  assist reviewing changes through standard git diff tools
 
 ### Working with local dependencies
 
@@ -113,7 +106,7 @@ Every example is a valid Pulumi program that can be tested by manually
 doing `pulumi up` in the right folder.
 
 ```
-cd tests/exmaples/aws-java-webserver
+cd tests/examples/aws-java-webserver
 pulumi up
 ```
 
@@ -150,24 +143,52 @@ If you want to talk with other folks in the Pulumi community
 `#contribute` channel on the
 [Pulumi Community Slack](https://slack.pulumi.com/).
 
+## Changelog
+
+Changelog management is done via [`changie`](https://changie.dev/).
+See the [installation](https://changie.dev/guide/installation/) guide for `changie`.
+
+Always use `make changelog` (or `changie new`) to create entries. Do not
+hand-write the YAML files in `.changes/unreleased/`: the rendered changelog
+embeds the pull request number from `custom.PR`, and omitting it causes links
+to render as `<no value>`.
+
+Here is an example of what `make changelog` looks like:
+
+```shell
+$ make changelog
+✔ Component … sdk
+✔ Kind … Improvements
+✔ Body … Cool new SDK feature.
+✔ GitHub Pull Request … 123
+```
+
+### Changelog messages
+
+Changelog notes are written in the active imperative form. They should not end with a period. The simple rule is to pretend the message starts with "This change will ..."
+
+Good examples for changelog entries are:
+- Exit immediately from state edit when no change was made
+- Fix root and program paths to always be absolute
+
+Here's some examples of what we're trying to avoid:
+- Fixes a bug
+- Adds a feature
+- Feature now does something
+
 ## Release Process
 
-To release a new version of `pulumi-java`, follow these steps:
+Releases are prepared automatically every Monday at 09:00 UTC. If there are
+unreleased changelog entries, the automation:
 
-1. Create a new pull request that updates [CHANGELOG.md](./CHANGELOG.md) with
-  the pending changes from [CHANGLOG_PENDING.md](./CHANGLOG_PENDING.md). Do *not*
-  remove the pending changes from [CHANGLOG_PENDING.md](./CHANGLOG_PENDING.md)
-  yet. Merge the PR.
+1. Runs `changie batch auto` to choose the next version from the change kinds,
+   then `changie merge` to update `CHANGELOG.md`.
+2. Opens or updates a `Changelog for v<version>` PR from `automation/next-release`
+   containing the versioned changelog and updated `CHANGELOG.md`.
+3. Approves the PR and enables squash auto-merge, so it merges once the required
+   checks pass.
 
-2. After the pull request is merged, push the release tags to the `main` branch
-  by running the [`release.sh`](./scripts/release.sh) script. Make sure you have
-  updated your local checkout of `origin/main` first.
-
-  ```shell
-  git checkout main
-  git pull origin main
-  ./scripts/release.sh v0.20.0
-  ```
-
-3. Create a new pull request that empties the pending changelog in
-  [CHANGELOG_PENDING.md](./CHANGELOG_PENDING.md) and merge it.
+Merging the release PR triggers this repository's
+[release workflow](.github/workflows/release.yml), which creates the GitHub
+release, publishes the Java SDK to Maven Central, pushes the `v*` and `sdk/v*`
+tags, and triggers the SDK documentation update.

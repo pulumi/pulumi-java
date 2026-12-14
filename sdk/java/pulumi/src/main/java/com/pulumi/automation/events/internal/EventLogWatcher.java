@@ -18,10 +18,11 @@ import com.pulumi.core.internal.ContextAwareCompletableFuture;
 import com.pulumi.core.internal.annotations.InternalUse;
 
 /**
- * Watches a Pulumi engine log file for events and invokes a callback for each
+ * Watch a Pulumi engine log file for events and invokes a callback for each
  * event.
  */
 @InternalUse
+@SuppressWarnings("try")
 public final class EventLogWatcher implements AutoCloseable {
     private final ExecutorService executorService = Executors.newSingleThreadExecutor();
     private final CompletableFuture<Void> future;

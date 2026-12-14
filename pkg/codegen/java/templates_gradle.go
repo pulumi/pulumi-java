@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	tmplt "text/template"
 
 	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
 )
@@ -33,12 +34,31 @@ func genGradleProject(
 	}
 	for fileName, template := range templates {
 		var buf bytes.Buffer
-		if err := Template(fileName, template).Execute(&buf, ctx); err != nil {
+		if err := gradleTemplate(fileName, template).Execute(&buf, ctx); err != nil {
 			return err
 		}
 		files.add(fileName, buf.Bytes())
 	}
 	return nil
+}
+
+func gradleTemplate(name string, text string) *tmplt.Template {
+	funcs := tmplt.FuncMap{
+		"groovyDescription": formatGroovyDescriptionLiteral,
+	}
+	for k, v := range predefinedFunctions {
+		funcs[k] = v
+	}
+	return tmplt.Must(tmplt.New(name).Funcs(funcs).Option(MissingKeyErrorOption).Parse(text))
+}
+
+// formatGroovyDescriptionLiteral renders s as a Groovy dollar-slashy string
+// literal ($/.../$) suitable for assignment in generated build.gradle files.
+// Dollar-slashy strings are non-interpolating and preserve newlines and quotes
+// without escaping. The only special sequence is "/$", which must be written
+// as "/$/".
+func formatGroovyDescriptionLiteral(s string) string {
+	return "$/" + strings.ReplaceAll(s, "/$", "/$/") + "/$"
 }
 
 func gradleValidatePackage(pkg *schema.Package) error {
@@ -91,12 +111,13 @@ type gradleTemplateContext struct {
 	GradleTestJUnitPlatformEnabled  bool
 	PluginDownloadURL               string
 	Parameterization                *gradleTemplateParameterization
+	ExtensionParameterization       *gradleTemplateParameterization
 }
 
 type gradleTemplateParameterization struct {
 	Name    string
 	Version string
-	Value   string
+	Value   groovyEscapedString
 }
 
 func newGradleTemplateContext(
@@ -123,11 +144,23 @@ func newGradleTemplateContext(
 		ctx.Parameterization = &gradleTemplateParameterization{
 			Name:    ctx.Name,
 			Version: ctx.Version,
-			Value:   base64.StdEncoding.EncodeToString(pkg.Parameterization.Parameter),
+			Value:   groovyEscapedString(base64.StdEncoding.EncodeToString(pkg.Parameterization.Parameter)),
 		}
 
-		ctx.Name = pkg.Parameterization.BaseProvider.Name
-		ctx.Version = pkg.Parameterization.BaseProvider.Version.String()
+		ctx.Name = pkg.Parameterization.BasePlugin.Name
+		ctx.Version = pkg.Parameterization.BasePlugin.Version.String()
+	}
+
+	if pkg.ExtensionParameterization != nil {
+		base := pkg.ExtensionParameterization.BaseProvider
+		ctx.ExtensionParameterization = &gradleTemplateParameterization{
+			Name:    ctx.Name,
+			Version: ctx.Version,
+			Value:   groovyEscapedString(base64.StdEncoding.EncodeToString(pkg.ExtensionParameterization.Parameter)),
+		}
+
+		ctx.Name = base.Name
+		ctx.Version = base.Version.String()
 	}
 
 	/*
@@ -199,6 +232,19 @@ func newGradleTemplateContext(
 		ctx.Dependencies = map[string]string{}
 	}
 
+	if len(pkg.Dependencies) > 0 {
+		dependencies := make(map[string]string, len(ctx.Dependencies)+len(pkg.Dependencies))
+		for k, v := range ctx.Dependencies {
+			dependencies[k] = v
+		}
+		for _, dep := range pkg.Dependencies {
+			if dep.Version != nil {
+				dependencies["com.pulumi:"+dep.Name] = dep.Version.String()
+			}
+		}
+		ctx.Dependencies = dependencies
+	}
+
 	if pkg.License == "Apache-2.0" {
 		ctx.LicenceName = "The Apache License, Version 2.0"
 		ctx.LicenceURL = "http://www.apache.org/licenses/LICENSE-2.0.txt"
@@ -210,8 +256,7 @@ func newGradleTemplateContext(
 	}
 
 	if isPublishedByPulumi(pkg) {
-		ctx.GroupID = "com.pulumi"
-		ctx.DeveloperID = "pulumi"
+		ctx.DeveloperID = "pulumi" //nolint:goconst
 		ctx.DeveloperName = "Pulumi"
 		ctx.DeveloperEmail = "support@pulumi.com"
 		ctx.ProjectInceptionYear = "2022"
@@ -241,9 +286,8 @@ func isPublishedByPulumi(pkg *schema.Package) bool {
 }
 
 func formatGitURL(url string) string {
-	if strings.HasPrefix(url, "https://github.com/") {
-		return fmt.Sprintf("git@github.com/%s.git",
-			strings.TrimPrefix(url, "https://github.com/"))
+	if after, ok := strings.CutPrefix(url, "https://github.com/"); ok {
+		return fmt.Sprintf("git@github.com/%s.git", after)
 	}
 	return url
 }

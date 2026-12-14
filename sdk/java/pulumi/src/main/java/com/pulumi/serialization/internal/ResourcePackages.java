@@ -98,8 +98,9 @@ public class ResourcePackages {
                 })
                 .filter(c -> !Reflection.isNestedClass(c))
                 .map(c -> {
-                    //noinspection unchecked
-                    return (Class<Resource>) c; // checked in filters above
+                    @SuppressWarnings("unchecked")
+                    Class<Resource> resourceClass = (Class<Resource>) c; // checked in filters above
+                    return resourceClass;
                 })
                 .map(c -> new ResourceTypeAndClass(c.getAnnotation(ResourceType.class), c))
                 .collect(
@@ -125,6 +126,7 @@ public class ResourcePackages {
                 && !c.getPackageName().equals("kotlin")
                 && !c.getPackageName().startsWith("kotlin.")
                 && !c.getPackageName().startsWith("io.grpc")
+                && !c.getPackageName().startsWith("okhttp3.")
                 && !c.getPackageName().startsWith("com.google.common")
                 && !c.getPackageName().startsWith("com.google.rpc")
                 && !c.getPackageName().startsWith("com.google.protobuf")

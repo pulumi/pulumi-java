@@ -51,6 +51,8 @@ type modContext struct {
 	packages               map[string]string
 	configClassPackageName string
 	classQueue             *classQueue
+
+	extensionParameterization *schema.ExtensionParameterization
 }
 
 func (mod *modContext) propertyName(p *schema.Property) string {
@@ -101,13 +103,135 @@ func (mod *modContext) tokenToPackage(tok string, qualifier qualifier) string {
 	components := strings.Split(tok, ":")
 	contract.Assertf(len(components) == 3, "malformed token %v", tok)
 
-	pkg := mod.basePackageName + packageName(mod.packages, components[0])
+	rootName := components[0]
+	if ep := mod.extensionParameterization; ep != nil && rootName == ep.BaseProvider.Name {
+		rootName = mod.pkg.Name()
+	}
+
+	pkg := mod.basePackageName + packageName(mod.packages, rootName)
 	pkgName := mod.pkg.TokenToModule(tok)
 
 	if pkgName != "" {
 		pkg += "." + packageName(mod.packages, pkgName)
 	}
 	return qualifier.append(pkg)
+}
+
+// docRefResolver returns a resolver for `{{% ref %}}` shortcodes that produces Java
+// names. If selfRef is set, property refs within the same entity are returned unqualified.
+func (mod *modContext) docRefResolver(selfRef schema.DocRef) schema.PulumiRefResolver {
+	// qualify prepends the external package name when refPkg belongs to a different
+	// package than mod.pkg, so cross-package refs render as `enum.Provider` rather than a
+	// bare `Provider` that could collide with the local one. The Java module path for the
+	// external type isn't needed here — the goal is a readable Javadoc token, not a link.
+	qualify := func(refPkg schema.PackageReference, name string) string {
+		if refPkg == nil || codegen.PkgEquals(refPkg, mod.pkg) {
+			return name
+		}
+		return packageName(mod.packages, refPkg.Name()) + "." + name
+	}
+	return func(ref schema.DocRef) (string, bool) {
+		if ref.Type == nil && ref.Function == nil {
+			return "", false
+		}
+		var base string
+		switch ref.Kind {
+		case schema.DocRefKindResource, schema.DocRefKindResourceProperty:
+			if rt, ok := ref.Type.(*schema.ResourceType); ok && rt.Resource != nil {
+				base = qualify(rt.Resource.PackageReference, resourceName(rt.Resource))
+			} else {
+				base = tokenToName(ref.ResourceToken())
+			}
+		case schema.DocRefKindResourceInputProperty:
+			if rt, ok := ref.Type.(*schema.ResourceType); ok && rt.Resource != nil {
+				base = qualify(rt.Resource.PackageReference, resourceName(rt.Resource)+"Args")
+			} else {
+				base = tokenToName(ref.ResourceToken()) + "Args"
+			}
+		case schema.DocRefKindProvider, schema.DocRefKindProviderProperty:
+			if rt, ok := ref.Type.(*schema.ResourceType); ok && rt.Resource != nil {
+				base = qualify(rt.Resource.PackageReference, "Provider")
+			} else {
+				base = "Provider"
+			}
+		case schema.DocRefKindProviderInputProperty:
+			if rt, ok := ref.Type.(*schema.ResourceType); ok && rt.Resource != nil {
+				base = qualify(rt.Resource.PackageReference, "ProviderArgs")
+			} else {
+				base = "ProviderArgs"
+			}
+		case schema.DocRefKindFunction:
+			if ref.Function != nil {
+				base = qualify(ref.Function.PackageReference, tokenToFunctionName(ref.Function.Token))
+			}
+		case schema.DocRefKindFunctionInputProperty:
+			if ref.Function != nil {
+				base = qualify(ref.Function.PackageReference, tokenToName(ref.Function.Token)+"Args")
+			}
+		case schema.DocRefKindFunctionOutputProperty:
+			if ref.Function != nil {
+				base = qualify(ref.Function.PackageReference, tokenToFunctionResultClassName(nil, ref.Function.Token).String())
+			}
+		case schema.DocRefKindType, schema.DocRefKindTypeProperty:
+			switch t := ref.Type.(type) {
+			case *schema.ObjectType:
+				base = qualify(t.PackageReference, tokenToName(t.Token))
+			case *schema.EnumType:
+				base = qualify(t.PackageReference, tokenToName(t.Token))
+			default:
+				return "", false
+			}
+		case schema.DocRefKindUnknown:
+			return "", false
+		}
+		if base == "" {
+			return "", false
+		}
+		switch ref.Kind { //nolint:exhaustive
+		case schema.DocRefKindResource, schema.DocRefKindFunction,
+			schema.DocRefKindType, schema.DocRefKindProvider:
+			return base, true
+		}
+		if ref.Property == "" {
+			return "", false
+		}
+		propName := names.Ident(ref.Property).AsProperty().Getter()
+		if ref.IsWithin(selfRef) {
+			return propName, true
+		}
+		return base + "." + propName, true
+	}
+}
+
+// interpretRefs resolves {{% ref %}} shortcodes in a doc comment, returning the original
+// comment unchanged if resolution fails.
+func (mod *modContext) interpretRefs(comment string) string {
+	if comment == "" {
+		return comment
+	}
+	resolved, diags := mod.pkg.InterpretPulumiRefsWithDiagnostics(comment, mod.docRefResolver(schema.DocRef{}))
+	if len(diags) > 0 {
+		return comment
+	}
+	return resolved
+}
+
+// formatForeignBlockComment is a convenience wrapper around the package-level
+// formatForeignBlockComment that first resolves any Pulumi doc refs.
+func (mod *modContext) formatForeignBlockComment(comment, indent string) string {
+	return formatForeignBlockComment(mod.interpretRefs(comment), indent)
+}
+
+// formatForeignBlockCommentFrom is like [modContext.formatForeignBlockComment] but
+// unconditionally accepts the first idx bytes of comment.
+func (mod *modContext) formatForeignBlockCommentFrom(comment string, idx int, indent string) string {
+	return formatForeignBlockCommentFrom(mod.interpretRefs(comment), idx, indent)
+}
+
+// formatDeprecatedComment is like [formatDeprecatedComment] but first resolves
+// Pulumi doc refs in the message.
+func (mod *modContext) formatDeprecatedComment(message, indent string) string {
+	return formatDeprecatedComment(mod.interpretRefs(message), indent)
 }
 
 func (mod *modContext) typeName(t *schema.ObjectType) string {
@@ -401,10 +525,17 @@ type propJavadocOptions struct {
 	fieldName string
 }
 
-func genPropJavadoc(ctx *classFileContext, prop *schema.Property, options propJavadocOptions) {
+func genPropJavadoc(ctx *classFileContext, mod *modContext, prop *schema.Property, options propJavadocOptions) {
 	w := ctx.writer
 
-	if prop.Comment == "" && prop.DeprecationMessage == "" {
+	deprecationMessage := prop.DeprecationMessage
+	if options.isBuilder && prop.ConstValue != nil {
+		// The generated type supplies the constant itself, so the setter is redundant.
+		deprecationMessage = strings.TrimSpace(deprecationMessage +
+			" This property has a constant value, which is set automatically.")
+	}
+
+	if prop.Comment == "" && deprecationMessage == "" {
 		return
 	}
 	fprintf(w, "%s/**\n", options.indent)
@@ -421,18 +552,17 @@ func genPropJavadoc(ctx *classFileContext, prop *schema.Property, options propJa
 	}
 
 	if prop.Comment != "" {
-		fprintf(w, "%s\n", formatForeignBlockCommentFrom(preamble+prop.Comment, len(preamble), options.indent))
+		fprintf(w, "%s\n", mod.formatForeignBlockCommentFrom(preamble+prop.Comment, len(preamble), options.indent))
 	}
 	if options.isBuilder {
 		fprintf(w, "%s\n", formatBlockComment("@return builder", options.indent))
 	}
 
-	if prop.DeprecationMessage != "" {
-		fprintf(w, "%s * @deprecated\n", options.indent)
-		fprintf(w, "%s\n", formatForeignBlockComment(prop.DeprecationMessage, options.indent))
+	if deprecationMessage != "" {
+		fprintf(w, "%s\n", mod.formatDeprecatedComment(deprecationMessage, options.indent))
 	}
 	fprintf(w, "%s */\n", options.indent)
-	printObsoleteAttribute(ctx, prop.DeprecationMessage, options.indent)
+	printObsoleteAttribute(ctx, deprecationMessage, options.indent)
 }
 
 func (pt *plainType) genInputProperty(ctx *classFileContext, prop *schema.Property, targetType TypeShape) error {
@@ -458,7 +588,7 @@ func (pt *plainType) genInputProperty(ctx *classFileContext, prop *schema.Proper
 	}
 
 	const indent = "    "
-	genPropJavadoc(ctx, prop, propJavadocOptions{
+	genPropJavadoc(ctx, pt.mod, prop, propJavadocOptions{
 		indent: indent,
 	})
 
@@ -480,7 +610,7 @@ func (pt *plainType) genInputProperty(ctx *classFileContext, prop *schema.Proper
 			returnStatement)
 	}
 
-	genPropJavadoc(ctx, prop, propJavadocOptions{
+	genPropJavadoc(ctx, pt.mod, prop, propJavadocOptions{
 		indent:   indent,
 		isGetter: true,
 	})
@@ -530,7 +660,7 @@ func (pt *plainType) genInputType(ctx *classFileContext) error {
 	// Open the class.
 	if pt.comment != "" {
 		fprintf(w, "/**\n")
-		fprintf(w, "%s\n", formatForeignBlockComment(pt.comment, ""))
+		fprintf(w, "%s\n", pt.mod.formatForeignBlockComment(pt.comment, ""))
 		fprintf(w, " */\n")
 	}
 
@@ -597,7 +727,7 @@ func (pt *plainType) genInputType(ctx *classFileContext) error {
 		setterName := names.Ident(prop.Name).AsProperty().Setter()
 
 		const indent = "        "
-		genPropJavadoc(ctx, prop, propJavadocOptions{
+		genPropJavadoc(ctx, pt.mod, prop, propJavadocOptions{
 			indent:    indent,
 			isBuilder: true,
 			fieldName: fieldName,
@@ -661,7 +791,7 @@ func (pt *plainType) genBuilderHelpers(ctx *classFileContext, setterName,
 	// Helper for when Output<T> is needed but T is provided.
 	isOutput, t1 := t.UnOutput()
 	if isOutput {
-		genPropJavadoc(ctx, prop, propJavadocOptions{
+		genPropJavadoc(ctx, pt.mod, prop, propJavadocOptions{
 			indent:    indent,
 			isBuilder: true,
 			fieldName: fieldName,
@@ -675,7 +805,7 @@ func (pt *plainType) genBuilderHelpers(ctx *classFileContext, setterName,
 
 	// Further helper for when List<T> is needed but varargs are provided.
 	if isList, t2 := t1.UnList(); isList {
-		genPropJavadoc(ctx, prop, propJavadocOptions{
+		genPropJavadoc(ctx, pt.mod, prop, propJavadocOptions{
 			indent:    indent,
 			isBuilder: true,
 			fieldName: fieldName,
@@ -697,7 +827,7 @@ func (pt *plainType) genBuilderHelpers(ctx *classFileContext, setterName,
 			t1.Type, t2.Type)
 	}
 	if isEither && !areAmbiguousTypes {
-		genPropJavadoc(ctx, prop, propJavadocOptions{
+		genPropJavadoc(ctx, pt.mod, prop, propJavadocOptions{
 			indent:    indent,
 			isBuilder: true,
 			fieldName: fieldName,
@@ -708,7 +838,7 @@ func (pt *plainType) genBuilderHelpers(ctx *classFileContext, setterName,
 			setterName, fieldName, ctx.ref(names.Either),
 		)
 		fprintf(w, "        }\n\n")
-		genPropJavadoc(ctx, prop, propJavadocOptions{
+		genPropJavadoc(ctx, pt.mod, prop, propJavadocOptions{
 			indent:    indent,
 			isBuilder: true,
 			fieldName: fieldName,
@@ -745,7 +875,7 @@ func (pt *plainType) genOutputType(ctx *classFileContext) error {
 			false, // outer optional
 			false, // inputless overload
 		)
-		genPropJavadoc(ctx, prop, propJavadocOptions{
+		genPropJavadoc(ctx, pt.mod, prop, propJavadocOptions{
 			indent:   indent,
 			isGetter: true,
 		})
@@ -809,7 +939,7 @@ func (pt *plainType) genOutputType(ctx *classFileContext) error {
 			}
 		}
 
-		genPropJavadoc(ctx, prop, propJavadocOptions{
+		genPropJavadoc(ctx, pt.mod, prop, propJavadocOptions{
 			indent:   indent,
 			isGetter: true,
 		})
@@ -907,7 +1037,7 @@ func primitiveValue(value interface{}) (string, *TypeShape, error) {
 	case reflect.Float32, reflect.Float64:
 		return strconv.FormatFloat(v.Float(), 'e', -1, 64), &TypeShape{Type: names.Double}, nil
 	case reflect.String:
-		return fmt.Sprintf("%q", v.String()), &TypeShape{Type: names.String}, nil
+		return escapedJavaString(v.String()).String(), &TypeShape{Type: names.String}, nil
 	default:
 		return "", nil, fmt.Errorf("unsupported default value of type %T", value)
 	}
@@ -930,13 +1060,11 @@ func (mod *modContext) genResource(ctx *classFileContext, r *schema.Resource, ar
 	if r.Comment != "" || r.DeprecationMessage != "" {
 		fprintf(w, "/**\n")
 		if r.Comment != "" {
-			fprintf(w, "%s\n", formatForeignBlockComment(r.Comment, ""))
+			fprintf(w, "%s\n", mod.formatForeignBlockComment(r.Comment, ""))
 		}
 
 		if r.DeprecationMessage != "" {
-			fprintf(w, " * @deprecated\n")
-			fprintf(w, "%s\n", formatForeignBlockComment(r.DeprecationMessage, ""))
-
+			fprintf(w, "%s\n", mod.formatDeprecatedComment(r.DeprecationMessage, ""))
 		}
 		fprintf(w, " */\n")
 	}
@@ -985,13 +1113,11 @@ func (mod *modContext) genResource(ctx *classFileContext, r *schema.Resource, ar
 		if prop.Comment != "" || prop.DeprecationMessage != "" {
 			fprintf(w, "    /**\n")
 			if prop.Comment != "" {
-				fprintf(w, "%s\n", formatForeignBlockComment(prop.Comment, "    "))
+				fprintf(w, "%s\n", mod.formatForeignBlockComment(prop.Comment, "    "))
 			}
 
 			if prop.DeprecationMessage != "" {
-				fprintf(w, "     * @deprecated\n")
-				fprintf(w, "%s\n", formatForeignBlockComment(prop.DeprecationMessage, "    "))
-
+				fprintf(w, "%s\n", mod.formatDeprecatedComment(prop.DeprecationMessage, "    "))
 			}
 			fprintf(w, "     */\n")
 		}
@@ -1008,7 +1134,7 @@ func (mod *modContext) genResource(ctx *classFileContext, r *schema.Resource, ar
 
 		if prop.Comment != "" {
 			fprintf(w, "    /**\n")
-			fprintf(w, "%s\n", formatForeignBlockCommentFrom("@return "+prop.Comment, 2, "    "))
+			fprintf(w, "%s\n", mod.formatForeignBlockCommentFrom("@return "+prop.Comment, 2, "    "))
 			fprintf(w, "     */\n")
 		}
 
@@ -1093,7 +1219,7 @@ func (mod *modContext) genResource(ctx *classFileContext, r *schema.Resource, ar
 	}
 
 	param := ""
-	if pkg.Parameterization != nil {
+	if pkg.Parameterization != nil || pkg.ExtensionParameterization != nil {
 		param = fmt.Sprintf(", %s.getPackageRef()", mod.utilitiesRef(ctx))
 	}
 	fprintf(w, "    /**\n")
@@ -1136,20 +1262,10 @@ func (mod *modContext) genResource(ctx *classFileContext, r *schema.Resource, ar
 	fprintf(w,
 		"        }\n")
 	if hasConstInputs {
+		// build() fills in the constant values, which Empty does not carry.
 		fprintf(w,
 			"        var builder = args == null ? %[1]s.builder() : %[1]s.builder(args);\n", ctx.ref(argsFQN))
-		fprintf(w, "        return builder\n")
-		for _, prop := range r.InputProperties {
-			if prop.ConstValue != nil {
-				v, _, err := primitiveValue(prop.ConstValue)
-				if err != nil {
-					return err
-				}
-				setterName := names.Ident(mod.propertyName(prop)).AsProperty().Setter()
-				fprintf(w, "            .%s(%s)\n", setterName, v)
-			}
-		}
-		fprintf(w, "            .build();\n")
+		fprintf(w, "        return builder.build();\n")
 	} else {
 		fprintf(w,
 			"        return args == null ? %s.Empty : args;\n", ctx.ref(argsFQN))
@@ -1164,7 +1280,7 @@ func (mod *modContext) genResource(ctx *classFileContext, r *schema.Resource, ar
 	fprintf(w, "        var defaultOptions = %s.builder()\n", optionsType)
 	fprintf(w, "            .version(%s.getVersion())\n", mod.utilitiesRef(ctx))
 	if url := pkg.PluginDownloadURL; url != "" {
-		fprintf(w, "            .pluginDownloadURL(%q)\n", url)
+		fprintf(w, "            .pluginDownloadURL(%s)\n", escapedJavaString(url))
 	}
 
 	if len(r.Aliases) > 0 {
@@ -1185,8 +1301,25 @@ func (mod *modContext) genResource(ctx *classFileContext, r *schema.Resource, ar
 		fprintf(w, "            .additionalSecretOutputs(%s.of(\n", ctx.ref(names.List))
 		for i, sp := range secretProps {
 			fprintf(w, "                ")
-			fprintf(w, "%q", sp)
+			fprintf(w, "%s", escapedJavaString(sp))
 			isLastElement := i == len(secretProps)-1
+			if isLastElement {
+				fprintf(w, "\n")
+			} else {
+				fprintf(w, ",\n")
+			}
+		}
+		fprintf(w, "            ))\n")
+	}
+	replaceOnChangesProps, _ := r.ReplaceOnChanges()
+	replaceOnChangesStrings := schema.PropertyListJoinToString(replaceOnChangesProps,
+		func(x string) string { return x })
+	if len(replaceOnChangesStrings) > 0 {
+		fprintf(w, "            .replaceOnChanges(%s.of(\n", ctx.ref(names.List))
+		for i, p := range replaceOnChangesStrings {
+			fprintf(w, "                ")
+			fprintf(w, "%s", escapedJavaString(p))
+			isLastElement := i == len(replaceOnChangesStrings)-1
 			if isLastElement {
 				fprintf(w, "\n")
 			} else {
@@ -1243,14 +1376,13 @@ func (mod *modContext) functionsClassName() (names.Ident, error) {
 	return "", fmt.Errorf("package name empty")
 }
 
-func printCommentFunction(ctx *classFileContext, fun *schema.Function, indent string) {
+func printCommentFunction(ctx *classFileContext, mod *modContext, fun *schema.Function, indent string) {
 	w := ctx.writer
 	if fun.Comment != "" || fun.DeprecationMessage != "" {
 		fprintf(w, "    /**\n")
-		fprintf(w, "%s\n", formatForeignBlockComment(fun.Comment, indent))
+		fprintf(w, "%s\n", mod.formatForeignBlockComment(fun.Comment, indent))
 		if fun.DeprecationMessage != "" {
-			fprintf(w, "     * @deprecated\n")
-			fprintf(w, "%s\n", formatForeignBlockComment(fun.DeprecationMessage, indent))
+			fprintf(w, "%s\n", mod.formatDeprecatedComment(fun.DeprecationMessage, indent))
 		}
 		fprintf(w, "     */\n")
 	}
@@ -1354,59 +1486,97 @@ func (mod *modContext) genFunctions(ctx *classFileContext, addClass addClassMeth
 		// Emit datasource inputs method
 		invokeOptions := ctx.ref(names.InvokeOptions)
 
+		// When a function uses multiArgumentInputs, its public methods take the inputs as
+		// positional parameters in schema order rather than a single argument bag. The
+		// parameters are packed back into the named property bag before being sent on the wire.
+		// The parameters are plain values, so every overload packs them into the plain args
+		// class: the input-shape args class takes input-shape object types, not plain ones.
+		//
+		// outputArgsDecl/plainArgsDecl are the parameter lists used in the method signatures.
+		// outputArgsRef forwards the received value(s) to a delegating overload, and
+		// outputArgsEmpty supplies the value(s) for the zero-argument overloads.
+		// outputArgsExpr/plainArgsExpr are the InvokeArgs value passed to the runtime invoke.
+		outputArgsDecl, plainArgsDecl := argsType+" args", plainArgsType+" args"
+		outputArgsRef, plainArgsRef := "args", "args"
+		outputArgsEmpty := argsType + ".Empty"
+		plainArgsEmpty := plainArgsType + ".Empty"
+		outputArgsExpr, plainArgsExpr := "args", "args"
+		if fun.MultiArgumentInputs && fun.Inputs != nil {
+			var paramDecls, paramNames, nullNames, setters []string
+			for _, prop := range fun.Inputs.Properties {
+				// input=true matches the plain args class, so object types resolve to the
+				// same input-package classes that its builder takes.
+				paramType := mod.typeString(ctx, prop.Type, inputsQualifier, true, true, false, false)
+				paramName := names.Ident(mod.propertyName(prop)).AsProperty().Field()
+				setter := names.Ident(prop.Name).AsProperty().Setter()
+				paramDecls = append(paramDecls, paramType.ToCode(ctx.imports)+" "+paramName)
+				paramNames = append(paramNames, paramName)
+				nullNames = append(nullNames, "null")
+				setters = append(setters, fmt.Sprintf(".%s(%s)", setter, paramName))
+			}
+			decl := strings.Join(paramDecls, ", ")
+			outputArgsDecl, plainArgsDecl = decl, decl
+			outputArgsRef = strings.Join(paramNames, ", ")
+			plainArgsRef = outputArgsRef
+			outputArgsEmpty = strings.Join(nullNames, ", ")
+			plainArgsEmpty = outputArgsEmpty
+			plainArgsExpr = plainArgsType + ".builder()" + strings.Join(setters, "") + ".build()"
+			outputArgsExpr = plainArgsExpr
+		}
+
 		if hasAllOptionalInputs(fun) {
 			// Generate invoke that return Output<T>
-			printCommentFunction(ctx, fun, indent)
+			printCommentFunction(ctx, mod, fun, indent)
 			// Add no args invoke (returns Output<T>)
 			fprintf(w, "    public static %s<%s> %s() {\n",
 				ctx.ref(names.Output), returnType, methodName)
 			fprintf(w,
-				"        return %s(%s.Empty, %s.Empty);\n",
-				methodName, argsType, invokeOptions)
+				"        return %s(%s, %s.Empty);\n",
+				methodName, outputArgsEmpty, invokeOptions)
 			fprintf(w, "    }\n")
 
 			// Generate invoke that return CompletableFuture<T>
-			printCommentFunction(ctx, fun, indent)
+			printCommentFunction(ctx, mod, fun, indent)
 			fprintf(w, "    public static %s<%s> %s() {\n",
 				ctx.ref(names.CompletableFuture), returnType, plainMethodName)
 			fprintf(w,
-				"        return %s(%s.Empty, %s.Empty);\n",
-				plainMethodName, plainArgsType, invokeOptions)
+				"        return %s(%s, %s.Empty);\n",
+				plainMethodName, plainArgsEmpty, invokeOptions)
 			fprintf(w, "    }\n")
 		}
 
 		// Output version: add args only invoke
-		printCommentFunction(ctx, fun, indent)
-		fprintf(w, "    public static %s<%s> %s(%s args) {\n",
-			ctx.ref(names.Output), returnType, methodName, argsType)
+		printCommentFunction(ctx, mod, fun, indent)
+		fprintf(w, "    public static %s<%s> %s(%s) {\n",
+			ctx.ref(names.Output), returnType, methodName, outputArgsDecl)
 		fprintf(w,
-			"        return %s(args, %s.Empty);\n",
-			methodName, invokeOptions)
+			"        return %s(%s, %s.Empty);\n",
+			methodName, outputArgsRef, invokeOptions)
 		fprintf(w, "    }\n")
 
 		// CompletableFuture version: add args only invoke
-		printCommentFunction(ctx, fun, indent)
-		fprintf(w, "    public static %s<%s> %s(%s args) {\n",
-			ctx.ref(names.CompletableFuture), returnType, plainMethodName, plainArgsType)
+		printCommentFunction(ctx, mod, fun, indent)
+		fprintf(w, "    public static %s<%s> %s(%s) {\n",
+			ctx.ref(names.CompletableFuture), returnType, plainMethodName, plainArgsDecl)
 		fprintf(w,
-			"        return %s(args, %s.Empty);\n",
-			plainMethodName, invokeOptions)
+			"        return %s(%s, %s.Empty);\n",
+			plainMethodName, plainArgsRef, invokeOptions)
 		fprintf(w, "    }\n")
 
 		// Output version: add full invoke with InvokeOptions
-		printCommentFunction(ctx, fun, indent)
-		fprintf(w, "    public static %s<%s> %s(%s args, %s options) {\n",
-			ctx.ref(names.Output), returnType, methodName, argsType, invokeOptions)
+		printCommentFunction(ctx, mod, fun, indent)
+		fprintf(w, "    public static %s<%s> %s(%s, %s options) {\n",
+			ctx.ref(names.Output), returnType, methodName, outputArgsDecl, invokeOptions)
 		fprintf(w,
-			"        return %s.getInstance().invoke(\"%s\", %s.of(%s.class), args, %s.withVersion(options)",
-			ctx.ref(names.Deployment), fun.Token, ctx.ref(names.TypeShape), returnType, mod.utilitiesRef(ctx))
+			"        return %s.getInstance().invoke(\"%s\", %s.of(%s.class), %s, %s.withVersion(options)",
+			ctx.ref(names.Deployment), fun.Token, ctx.ref(names.TypeShape), returnType, outputArgsExpr, mod.utilitiesRef(ctx))
 
 		pkg, err := mod.pkg.Definition()
 		if err != nil {
 			return err
 		}
 
-		if pkg.Parameterization != nil {
+		if pkg.Parameterization != nil || pkg.ExtensionParameterization != nil {
 			fprintf(w, ", %s.getPackageRef()", mod.utilitiesRef(ctx))
 		}
 
@@ -1415,14 +1585,14 @@ func (mod *modContext) genFunctions(ctx *classFileContext, addClass addClassMeth
 
 		// Output version: add full invoke with InvokeOutputOptions
 		invokeOutputOptions := ctx.ref(names.InvokeOutputOptions)
-		printCommentFunction(ctx, fun, indent)
-		fprintf(w, "    public static %s<%s> %s(%s args, %s options) {\n",
-			ctx.ref(names.Output), returnType, methodName, argsType, invokeOutputOptions)
+		printCommentFunction(ctx, mod, fun, indent)
+		fprintf(w, "    public static %s<%s> %s(%s, %s options) {\n",
+			ctx.ref(names.Output), returnType, methodName, outputArgsDecl, invokeOutputOptions)
 		fprintf(w,
-			"        return %s.getInstance().invoke(\"%s\", %s.of(%s.class), args, %s.withVersion(options)",
-			ctx.ref(names.Deployment), fun.Token, ctx.ref(names.TypeShape), returnType, mod.utilitiesRef(ctx))
+			"        return %s.getInstance().invoke(\"%s\", %s.of(%s.class), %s, %s.withVersion(options)",
+			ctx.ref(names.Deployment), fun.Token, ctx.ref(names.TypeShape), returnType, outputArgsExpr, mod.utilitiesRef(ctx))
 
-		if pkg.Parameterization != nil {
+		if pkg.Parameterization != nil || pkg.ExtensionParameterization != nil {
 			fprintf(w, ", %s.getPackageRef()", mod.utilitiesRef(ctx))
 		}
 
@@ -1431,14 +1601,14 @@ func (mod *modContext) genFunctions(ctx *classFileContext, addClass addClassMeth
 
 		// CompletableFuture version: add full invoke
 		// notice how the implementation now uses `invokeAsync` instead of `invoke`
-		printCommentFunction(ctx, fun, indent)
-		fprintf(w, "    public static %s<%s> %s(%s args, %s options) {\n",
-			ctx.ref(names.CompletableFuture), returnType, plainMethodName, plainArgsType, invokeOptions)
+		printCommentFunction(ctx, mod, fun, indent)
+		fprintf(w, "    public static %s<%s> %s(%s, %s options) {\n",
+			ctx.ref(names.CompletableFuture), returnType, plainMethodName, plainArgsDecl, invokeOptions)
 		fprintf(w,
-			"        return %s.getInstance().invokeAsync(\"%s\", %s.of(%s.class), args, %s.withVersion(options)",
-			ctx.ref(names.Deployment), fun.Token, ctx.ref(names.TypeShape), returnType, mod.utilitiesRef(ctx))
+			"        return %s.getInstance().invokeAsync(\"%s\", %s.of(%s.class), %s, %s.withVersion(options)",
+			ctx.ref(names.Deployment), fun.Token, ctx.ref(names.TypeShape), returnType, plainArgsExpr, mod.utilitiesRef(ctx))
 
-		if pkg.Parameterization != nil {
+		if pkg.Parameterization != nil || pkg.ExtensionParameterization != nil {
 			fprintf(w, ", %s.getPackageRef()", mod.utilitiesRef(ctx))
 		}
 
@@ -1498,12 +1668,10 @@ func (mod *modContext) genFunctions(ctx *classFileContext, addClass addClassMeth
 	return nil
 }
 
+// printObsoleteAttribute emits @Deprecated. The message itself belongs in the preceding Javadoc.
 func printObsoleteAttribute(ctx *classFileContext, deprecationMessage, indent string) {
-	w := ctx.writer
 	if deprecationMessage != "" {
-		fprintf(w, "%s@Deprecated /* %s */\n",
-			indent,
-			strings.Replace(deprecationMessage, `"`, `""`, -1))
+		fprintf(ctx.writer, "%s@Deprecated\n", indent)
 	}
 }
 
@@ -1529,7 +1697,7 @@ func (mod *modContext) genEnum(ctx *classFileContext, enum *schema.EnumType) err
 
 	if enum.Comment != "" {
 		fprintf(w, "%s/**\n", indent)
-		fprintf(w, "%s\n", formatForeignBlockComment(enum.Comment, indent))
+		fprintf(w, "%s\n", mod.formatForeignBlockComment(enum.Comment, indent))
 		fprintf(w, "%s */\n", indent)
 	}
 
@@ -1554,12 +1722,11 @@ func (mod *modContext) genEnum(ctx *classFileContext, enum *schema.EnumType) err
 			if e.Comment != "" || e.DeprecationMessage != "" {
 				fprintf(w, "%s/**\n", indent)
 				if e.Comment != "" {
-					fprintf(w, "%s\n", formatForeignBlockComment(e.Comment, indent))
+					fprintf(w, "%s\n", mod.formatForeignBlockComment(e.Comment, indent))
 				}
 
 				if e.DeprecationMessage != "" {
-					fprintf(w, "%s * @deprecated\n", indent)
-					fprintf(w, "%s * %s\n", indent, e.DeprecationMessage)
+					fprintf(w, "%s\n", formatDeprecatedComment(e.DeprecationMessage, indent))
 				}
 				fprintf(w, "%s */\n", indent)
 			}
@@ -1570,11 +1737,12 @@ func (mod *modContext) genEnum(ctx *classFileContext, enum *schema.EnumType) err
 			} else {
 				separator = ","
 			}
-			if enum.ElementType == schema.StringType {
-				fprintf(w, "%s%s(%q)%s\n", indent, e.Name, e.Value, separator)
-			} else if enum.ElementType == schema.NumberType {
+			switch enum.ElementType {
+			case schema.StringType:
+				fprintf(w, "%s%s(%s)%s\n", indent, e.Name, escapedJavaString(e.Value.(string)), separator)
+			case schema.NumberType:
 				fprintf(w, "%s%s(%f)%s\n", indent, e.Name, e.Value, separator)
-			} else {
+			default:
 				fprintf(w, "%s%s(%v)%s\n", indent, e.Name, e.Value, separator)
 			}
 		}
@@ -1731,7 +1899,8 @@ func (mod *modContext) genConfig(ctx *classFileContext, variables []*schema.Prop
 	fprintf(w, "public final class Config {\n")
 	fprintf(w, "\n")
 	// Create a config bag for the variables to pull from.
-	fprintf(w, "    private static final com.pulumi.Config config = com.pulumi.Config.of(%q);", mod.pkg.Name())
+	fprintf(w, "    private static final com.pulumi.Config config = com.pulumi.Config.of(%s);",
+		escapedJavaString(mod.pkg.Name()))
 	fprintf(w, "\n")
 
 	// Emit an entry for all config variables.
@@ -1745,7 +1914,7 @@ func (mod *modContext) genConfig(ctx *classFileContext, variables []*schema.Prop
 
 		if p.Comment != "" {
 			fprintf(w, "/**\n")
-			fprintf(w, "%s\n", formatForeignBlockComment(p.Comment, ""))
+			fprintf(w, "%s\n", mod.formatForeignBlockComment(p.Comment, ""))
 			fprintf(w, " */\n")
 		}
 		if err := getterTemplate.Execute(w, getterTemplateContext{
@@ -1841,42 +2010,70 @@ func (mod *modContext) gen(fs fs) error {
 			}
 
 			var additionalImports, packageReferenceUtilities string
-			if pkg.Parameterization != nil {
+			switch {
+			case pkg.Parameterization != nil:
 				additionalImports = `
 import java.util.concurrent.CompletableFuture;
 import com.pulumi.deployment.Deployment;
 
 `
-
 				packageReferenceUtilities = fmt.Sprintf(`
 
-	private static final CompletableFuture<java.lang.String> packageRef;
 	public static CompletableFuture<java.lang.String> getPackageRef() {
-		return packageRef;
-	}
-
-	static {
-		packageRef = Deployment.getInstance().registerPackage(
+		return Deployment.getInstance().registerPackage(
 			// Base provider name
-			"%s",
+			%s,
 			// Base provider version
-			"%s",
+			%s,
 			// Base provider download URL
-			"%s",
+			%s,
 			// Package name
-			"%s",
+			%s,
 			// Package version
 			getVersion(),
 			// Parameter
-			"%s"
+			%s
 		);
 	}
 `,
-					pkg.Parameterization.BaseProvider.Name,
-					pkg.Parameterization.BaseProvider.Version,
-					pkg.PluginDownloadURL,
-					pkg.Name,
-					base64.StdEncoding.EncodeToString(pkg.Parameterization.Parameter),
+					escapedJavaString(pkg.Parameterization.BasePlugin.Name),
+					escapedJavaString(pkg.Parameterization.BasePlugin.Version.String()),
+					escapedJavaString(pkg.PluginDownloadURL),
+					escapedJavaString(pkg.Name),
+					escapedJavaString(base64.StdEncoding.EncodeToString(pkg.Parameterization.Parameter)),
+				)
+			case pkg.ExtensionParameterization != nil:
+				additionalImports = `
+import java.util.concurrent.CompletableFuture;
+import com.pulumi.deployment.Deployment;
+
+`
+				packageReferenceUtilities = fmt.Sprintf(`
+
+	public static CompletableFuture<java.lang.String> getPackageRef() {
+		return Deployment.getInstance().registerPackage(
+			// Base provider name
+			%s,
+			// Base provider version
+			%s,
+			// Base provider download URL
+			%s,
+			// Package name
+			%s,
+			// Package version
+			getVersion(),
+			// Parameter
+			%s,
+			// Extension parameterization
+			true
+		);
+	}
+`,
+					escapedJavaString(pkg.ExtensionParameterization.BaseProvider.Name),
+					escapedJavaString(pkg.ExtensionParameterization.BaseProvider.Version.String()),
+					escapedJavaString(pkg.PluginDownloadURL),
+					escapedJavaString(pkg.Name),
+					escapedJavaString(base64.StdEncoding.EncodeToString(pkg.ExtensionParameterization.Parameter)),
 				)
 			}
 
@@ -2049,7 +2246,7 @@ func generateModuleContextMap(tool string, pkg *schema.Package) (map[string]*mod
 			infos[def] = info
 		}
 		if info.BasePackage == "" && p.Namespace() != "" {
-			info.BasePackage = "com." + sanitizeImport(p.Namespace()) + "."
+			info.BasePackage = "com." + sanitizeImport(p.Namespace())
 		}
 		return info
 	}
@@ -2057,7 +2254,10 @@ func generateModuleContextMap(tool string, pkg *schema.Package) (map[string]*mod
 
 	propertyNames := map[*schema.Property]string{}
 	computePropertyNames(pkg.Config, propertyNames)
-	computePropertyNames(pkg.Provider.InputProperties, propertyNames)
+	// Extension-parameterized packages don't have a provider resource.
+	if pkg.Provider != nil {
+		computePropertyNames(pkg.Provider.InputProperties, propertyNames)
+	}
 	for _, r := range pkg.Resources {
 		if r.IsOverlay {
 			// This resource code is generated by the provider, so no further action is required.
@@ -2104,15 +2304,16 @@ func generateModuleContextMap(tool string, pkg *schema.Package) (map[string]*mod
 				pkgName += "." + packageName(info.Packages, modName)
 			}
 			mod = &modContext{
-				pkg:             p,
-				mod:             modName,
-				tool:            tool,
-				packageName:     pkgName,
-				rootPackageName: rootPackage,
-				basePackageName: basePackage,
-				packages:        info.Packages,
-				propertyNames:   propertyNames,
-				classQueue:      newClassQueue(),
+				pkg:                       p,
+				mod:                       modName,
+				tool:                      tool,
+				packageName:               pkgName,
+				rootPackageName:           rootPackage,
+				basePackageName:           basePackage,
+				packages:                  info.Packages,
+				propertyNames:             propertyNames,
+				classQueue:                newClassQueue(),
+				extensionParameterization: pkg.ExtensionParameterization,
 			}
 
 			if modName != "" {
@@ -2149,7 +2350,9 @@ func generateModuleContextMap(tool string, pkg *schema.Package) (map[string]*mod
 		mod.resources = append(mod.resources, r)
 	}
 
-	scanResource(pkg.Provider)
+	if pkg.Provider != nil {
+		scanResource(pkg.Provider)
+	}
 	for _, r := range pkg.Resources {
 		scanResource(r)
 	}
@@ -2287,6 +2490,9 @@ func GeneratePackage(
 
 	// Generate each module.
 	files := fs{}
+
+	files.add(".gitattributes", codegen.GenGitAttributesFile())
+
 	for p, f := range extraFiles {
 		files.add(p, f)
 	}

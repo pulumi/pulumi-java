@@ -18,7 +18,7 @@ type DocLanguageHelper struct{}
 var _ codegen.DocLanguageHelper = DocLanguageHelper{}
 
 func (DocLanguageHelper) GetModuleName(_ schema.PackageReference, modName string) string {
-	if modName == "index" {
+	if modName == "index" { //nolint:goconst
 		return ""
 	}
 	return names.Ident(modName).String()
@@ -74,6 +74,12 @@ func (DocLanguageHelper) GetMethodResultName(
 ) string {
 	// TODO revise when method support is built, revise when output-versioned functions are built
 	return tokenToFunctionResultClassName(nil, m.Function.Token).String()
+}
+
+// ResolveDocRef always reports the ref as unresolved so callers fall back to
+// their default rendering; Java-specific resolution is not implemented.
+func (DocLanguageHelper) ResolveDocRef(_ schema.PackageReference, _, _ schema.DocRef) (string, bool, error) {
+	return "", false, nil
 }
 
 func (DocLanguageHelper) GetEnumName(e *schema.Enum, typeName string) (string, error) {

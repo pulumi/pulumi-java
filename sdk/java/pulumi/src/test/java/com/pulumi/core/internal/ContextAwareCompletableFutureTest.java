@@ -58,9 +58,20 @@ class ContextAwareCompletableFutureTest {
             return "";
         }
 
+        @Nonnull
+        @Override
+        public String getRootDirectory() {
+            return "";
+        }
+
         @Override
         public boolean isDryRun() {
             return false;
+        }
+
+        @Override
+        public void requirePulumiVersion(String range) {
+            // Noop
         }
 
         @Override

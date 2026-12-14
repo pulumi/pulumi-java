@@ -14,6 +14,8 @@ import java.lang.String;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import javax.annotation.Nullable;
 
 
 public final class DataArgs extends com.pulumi.resources.ResourceArgs {
@@ -48,11 +50,25 @@ public final class DataArgs extends com.pulumi.resources.ResourceArgs {
         return this.innerData;
     }
 
+    @Import(name="innerDataList")
+    private @Nullable Output<List<InnerDataArgs>> innerDataList;
+
+    public Optional<Output<List<InnerDataArgs>>> innerDataList() {
+        return Optional.ofNullable(this.innerDataList);
+    }
+
     @Import(name="integer", required=true)
     private Output<Integer> integer;
 
     public Output<Integer> integer() {
         return this.integer;
+    }
+
+    @Import(name="optionalInner")
+    private @Nullable Output<InnerDataArgs> optionalInner;
+
+    public Optional<Output<InnerDataArgs>> optionalInner() {
+        return Optional.ofNullable(this.optionalInner);
     }
 
     @Import(name="string", required=true)
@@ -76,7 +92,9 @@ public final class DataArgs extends com.pulumi.resources.ResourceArgs {
         this.boolean_ = $.boolean_;
         this.float_ = $.float_;
         this.innerData = $.innerData;
+        this.innerDataList = $.innerDataList;
         this.integer = $.integer;
+        this.optionalInner = $.optionalInner;
         this.string = $.string;
         this.stringMap = $.stringMap;
     }
@@ -139,6 +157,19 @@ public final class DataArgs extends com.pulumi.resources.ResourceArgs {
             return innerData(Output.of(innerData));
         }
 
+        public Builder innerDataList(@Nullable Output<List<InnerDataArgs>> innerDataList) {
+            $.innerDataList = innerDataList;
+            return this;
+        }
+
+        public Builder innerDataList(List<InnerDataArgs> innerDataList) {
+            return innerDataList(Output.of(innerDataList));
+        }
+
+        public Builder innerDataList(InnerDataArgs... innerDataList) {
+            return innerDataList(List.of(innerDataList));
+        }
+
         public Builder integer(Output<Integer> integer) {
             $.integer = integer;
             return this;
@@ -146,6 +177,15 @@ public final class DataArgs extends com.pulumi.resources.ResourceArgs {
 
         public Builder integer(Integer integer) {
             return integer(Output.of(integer));
+        }
+
+        public Builder optionalInner(@Nullable Output<InnerDataArgs> optionalInner) {
+            $.optionalInner = optionalInner;
+            return this;
+        }
+
+        public Builder optionalInner(InnerDataArgs optionalInner) {
+            return optionalInner(Output.of(optionalInner));
         }
 
         public Builder string(Output<String> string) {

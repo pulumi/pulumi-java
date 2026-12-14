@@ -50,6 +50,17 @@ type generator struct {
 	// we should rewrite it as resourceGroup.thenApply(getResourceGroupResult -> getResourceGroupResult.getName())
 	functionInvokes          map[string]*schema.Function
 	emittedTypeImportSymbols codegen.StringSet
+	// Nested static config classes synthesized for `object(...)` config
+	// variables, emitted after the stack method closes. Order is preserved so
+	// generated code is stable.
+	objectConfigs []objectConfigClass
+}
+
+// objectConfigClass captures everything needed to emit a synthesized nested
+// static class for a `config "<name>" "object({...})" {}` declaration.
+type objectConfigClass struct {
+	className string
+	objType   *model.ObjectType
 }
 
 // genComment generates a comment into the output.
@@ -74,58 +85,40 @@ func (g *generator) genTrivia(w io.Writer, token syntax.Token) {
 }
 
 func (g *generator) GenTemplateExpression(w io.Writer, expr *model.TemplateExpression) {
-	multiLine := false
-	expressions := false
-	for _, expr := range expr.Parts {
-		if lit, ok := expr.(*model.LiteralValueExpression); ok && model.StringType.AssignableFrom(lit.Type()) {
-			if strings.Contains(lit.Value.AsString(), "\n") {
-				multiLine = true
+	// If the destination resource property is an enum and this template is a single
+	// string literal, emit the matching enum member reference instead of the raw string.
+	if enumType := enumForType(g.currentResourcePropertyType); enumType != nil && len(expr.Parts) == 1 {
+		if lit, ok := expr.Parts[0].(*model.LiteralValueExpression); ok &&
+			model.StringType.AssignableFrom(lit.Type()) {
+			if ref, ok := enumMemberRef(enumType, lit.Value); ok {
+				g.Fgen(w, ref)
+				return
 			}
-		} else {
-			expressions = true
 		}
 	}
-
-	if multiLine {
-		g.Fgen(w, "\"\"\"\n")
-	} else if expressions {
-		g.Fgen(w, "String.format(\"")
-	} else {
-		g.Fgen(w, "\"")
-	}
+	var text, format strings.Builder
 	var args []model.Expression
-	for _, expr := range expr.Parts {
-		if lit, ok := expr.(*model.LiteralValueExpression); ok && model.StringType.AssignableFrom(lit.Type()) {
-			if multiLine {
-				// no need to escape
-				g.Fgen(w, lit.Value.AsString())
-			} else {
-				g.Fgen(w, g.escapeString(lit.Value.AsString(), false, expressions))
-			}
+	for _, part := range expr.Parts {
+		if lit, ok := part.(*model.LiteralValueExpression); ok && model.StringType.AssignableFrom(lit.Type()) {
+			text.WriteString(lit.Value.AsString())
+			format.WriteString(strings.ReplaceAll(lit.Value.AsString(), "%", "%%"))
 		} else {
-			args = append(args, expr)
-			g.Fgen(w, g.escapeString("%s", false, expressions))
+			format.WriteString("%s")
+			args = append(args, part)
 		}
 	}
 
-	if expressions {
-		// at the end of the interpolated string, append the quote
-		g.Fgen(w, "\"")
-		// emit the interpolated values, one at a time
-		g.Fgen(w, ", ")
-		for index, arg := range args {
-			if index == len(args)-1 {
-				// last element gets a closing parentheses
-				g.Fgenf(w, "%.v)", arg)
-			} else {
-				g.Fgenf(w, "%.v,", arg)
-			}
-		}
-	} else if multiLine {
-		g.Fgenf(w, "%s\"\"\"", g.Indent)
-	} else {
-		g.Fgen(w, "\"")
+	if len(args) == 0 {
+		g.genStringLiteral(w, text.String())
+		return
 	}
+
+	g.Fgen(w, "String.format(")
+	g.genStringLiteral(w, format.String())
+	for _, arg := range args {
+		g.Fgenf(w, ", %.v", arg)
+	}
+	g.Fgen(w, ")")
 }
 
 func containsFunctionCall(functionName string, nodes []pcl.Node) bool {
@@ -186,6 +179,21 @@ func hasIterableResources(nodes []pcl.Node) bool {
 
 func containsRangeExpr(nodes []pcl.Node) bool {
 	return hasIterableResources(nodes) || containsFunctionCall("readDir", nodes)
+}
+
+// containsStringLengthCall reports whether the program calls PCL's length() on a string.
+// We emit Strings.length(...) (a grapheme-cluster counter) for these to match length()
+// semantics in other Pulumi languages.
+func containsStringLengthCall(nodes []pcl.Node) bool {
+	found := false
+	inspectFunctionCall(nodes, func(call *model.FunctionCallExpression) {
+		if call.Name == "length" && len(call.Args) == 1 {
+			if model.StringType.AssignableFrom(model.ResolveOutputs(call.Args[0].Type())) {
+				found = true
+			}
+		}
+	})
+	return found
 }
 
 func GenerateProgram(program *pcl.Program) (map[string][]byte, hcl.Diagnostics, error) {
@@ -516,12 +524,43 @@ func sanitizeImport(name string) string {
 	withoutDash := strings.ReplaceAll(name, "-", "")
 	// e.g. kubernetes.core/v1 becomes kubernetes.core_v1
 	replacedSlash := strings.ReplaceAll(withoutDash, "/", "_")
-	return replacedSlash
+	// Escape per-segment identifiers (e.g. a package named "enum" becomes "enum_")
+	// so the resulting dotted import matches the SDK's generated package layout.
+	parts := strings.Split(replacedSlash, ".")
+	for i, p := range parts {
+		parts[i] = names.Ident(p).String()
+	}
+	return strings.Join(parts, ".")
 }
 
-// Checks if this is a builtin stack reference or stack reference args
+// Checks if this is a builtin resource type (StackReference, Stash) that lives in com.pulumi.resources.
 func isBuiltin(pkg, module, member string) bool {
-	return pkg == "pulumi" && module == "pulumi" && (member == "StackReference" || member == "StackReferenceArgs")
+	if pkg != "pulumi" {
+		return false
+	}
+	if member == "StackReference" || member == "StackReferenceArgs" {
+		return true
+	}
+	if module == "index" && (member == "Stash" || member == "StashArgs") {
+		return true
+	}
+	return false
+}
+
+// extensionPackageName remaps a token's package segment to the owning package's
+// name for an extension parameterization.
+func extensionPackageName(pkg string, ref schema.PackageReference) string {
+	if ref == nil {
+		return pkg
+	}
+	def, err := ref.Definition()
+	if err != nil || def.ExtensionParameterization == nil {
+		return pkg
+	}
+	if pkg == def.ExtensionParameterization.BaseProvider.Name {
+		return def.Name
+	}
+	return pkg
 }
 
 func pulumiImport(pkg string, module string, member string, namespace string) string {
@@ -549,6 +588,7 @@ func pulumiResourceImport(r *pcl.Resource, pkg string, module string, member str
 	}
 	importName := "com.pulumi."
 	if r.Schema != nil && r.Schema.PackageReference != nil {
+		pkg = extensionPackageName(pkg, r.Schema.PackageReference)
 		def, err := r.Schema.PackageReference.Definition()
 		contract.AssertNoErrorf(err, "failed to get package definition for %s", r.Schema.Token)
 		if info, ok := def.Language["java"].(PackageInfo); ok {
@@ -595,6 +635,47 @@ func literalExprText(expr model.Expression) (string, bool) {
 	return "", false
 }
 
+// collectExprImports walks expr against its schema type, descending through Array, Map,
+// Union, and Input wrappers, and returns the Java imports for every nested object
+// instantiation it finds.
+func collectExprImports(expr model.Expression, schemaType schema.Type, namespace string) []string {
+	switch t := codegen.UnwrapType(schemaType).(type) {
+	case *schema.ObjectType:
+		object, ok := expr.(*model.ObjectConsExpression)
+		if !ok {
+			return nil
+		}
+		return collectObjectImports(object, t, namespace)
+	case *schema.ArrayType:
+		tuple, ok := expr.(*model.TupleConsExpression)
+		if !ok {
+			return nil
+		}
+		imports := make([]string, 0)
+		for _, element := range tuple.Expressions {
+			imports = append(imports, collectExprImports(element, t.ElementType, namespace)...)
+		}
+		return imports
+	case *schema.MapType:
+		object, ok := expr.(*model.ObjectConsExpression)
+		if !ok {
+			return nil
+		}
+		imports := make([]string, 0)
+		for _, item := range object.Items {
+			imports = append(imports, collectExprImports(item.Value, t.ElementType, namespace)...)
+		}
+		return imports
+	case *schema.UnionType:
+		imports := make([]string, 0)
+		for _, element := range t.ElementTypes {
+			imports = append(imports, collectExprImports(expr, element, namespace)...)
+		}
+		return imports
+	}
+	return nil
+}
+
 // Recursively derives imports from object by using its property type and
 // any nested object property that it instantiates
 func collectObjectImports(
@@ -606,6 +687,7 @@ func collectObjectImports(
 	nameParts := strings.Split(fullyQualifiedTypeName, ":")
 	objectTypeName := names.Title(nameParts[len(nameParts)-1])
 	pkg, module := nameParts[0], nameParts[1]
+	pkg = extensionPackageName(pkg, objectType.PackageReference)
 
 	if objectType.IsInputShape() {
 		if !strings.HasSuffix(objectTypeName, "Args") {
@@ -617,46 +699,27 @@ func collectObjectImports(
 		imports = append(imports, pulumiImport(pkg, module, objectTypeName, namespace))
 	}
 
-	// then check whether one of the properties of this object is an object too
-	// in which case, we call this function recursively
+	// then recurse into each property using its declared schema type. This walks
+	// through nested objects as well as arrays, maps, and unions of objects.
 	for _, property := range object.Items {
-		switch innerObject := property.Value.(type) {
-		case *model.ObjectConsExpression:
-			if innerObjectKey, ok := literalExprText(property.Key); ok {
-				objectProperty, found := objectType.Property(innerObjectKey)
-				if found {
-					objectPropertyType := codegen.UnwrapType(objectProperty.Type)
-					switch objectPropertyType := objectPropertyType.(type) {
-					case *schema.ObjectType:
-						innerObjectType := objectPropertyType
-						// recurse into nested object
-						imports = append(imports, collectObjectImports(innerObject, innerObjectType, namespace)...)
-					}
-				}
-			}
+		innerObjectKey, ok := literalExprText(property.Key)
+		if !ok {
+			continue
 		}
+		objectProperty, found := objectType.Property(innerObjectKey)
+		if !found {
+			continue
+		}
+		imports = append(imports, collectExprImports(property.Value, objectProperty.Type, namespace)...)
 	}
 
 	return imports
 }
 
-// reduces Array<Input<T>> to just Array<T>
-func reduceInputTypeFromArray(arrayType *schema.ArrayType) *schema.ArrayType {
-	elementType := arrayType.ElementType
-	switch elementType := elementType.(type) {
-	case *schema.InputType:
-		inputType := elementType
-		return &schema.ArrayType{ElementType: inputType.ElementType}
-	default:
-		// return as-is
-		return arrayType
-	}
-}
-
 func (g *generator) collectResourceImports(resource *pcl.Resource) []string {
 	imports := make([]string, 0)
-	pkg, module, name, _ := resource.DecomposeToken()
-	resourceImport := pulumiResourceImport(resource, pkg, module, name)
+	pkg, module, name, _ := pcl.DecomposeToken(resource.GetToken())
+	resourceImport := pulumiResourceImport(resource, pkg, module, names.Title(name))
 	imports = append(imports, resourceImport)
 	if len(resource.Inputs) > 0 || hasCustomResourceOptions(resource) {
 		// import args type name
@@ -669,42 +732,13 @@ func (g *generator) collectResourceImports(resource *pcl.Resource) []string {
 			imports = append(imports, argsTypeName)
 		}
 		resourceProperties := typedResourceProperties(resource)
+		namespace := ""
+		if resource.Schema != nil && resource.Schema.PackageReference != nil {
+			namespace = resource.Schema.PackageReference.Namespace()
+		}
 		for _, inputProperty := range resource.Inputs {
-			inputType := resourceProperties[inputProperty.Name]
-			switch inputType.(type) {
-			case *schema.ObjectType:
-				objectType := inputType.(*schema.ObjectType)
-				switch inputProperty.Value.(type) {
-				case *model.ObjectConsExpression:
-					object := inputProperty.Value.(*model.ObjectConsExpression)
-					imports = append(imports, collectObjectImports(
-						object, objectType, resource.Schema.PackageReference.Namespace())...)
-				}
-			case *schema.ArrayType:
-				arrayType := reduceInputTypeFromArray(inputType.(*schema.ArrayType))
-				innerArrayType := arrayType.ElementType
-				switch innerArrayType.(type) {
-				case *schema.ObjectType:
-					// found an Array<ElementType> type where ElementType is Object
-					// loop through each element of the array
-					// assume each element is of ElementType
-					arrayInnerTypeAsObject := innerArrayType.(*schema.ObjectType)
-					switch inputProperty.Value.(type) {
-					case *model.TupleConsExpression:
-						objects := inputProperty.Value.(*model.TupleConsExpression)
-						for _, arrayObject := range objects.Expressions {
-							switch arrayObject := arrayObject.(type) {
-							case *model.ObjectConsExpression:
-								object := arrayObject
-								imports = append(imports, collectObjectImports(
-									object,
-									arrayInnerTypeAsObject,
-									resource.Schema.PackageReference.Namespace())...)
-							}
-						}
-					}
-				}
-			}
+			imports = append(imports, collectExprImports(
+				inputProperty.Value, resourceProperties[inputProperty.Name], namespace)...)
 		}
 	}
 
@@ -720,6 +754,9 @@ func (g *generator) functionImportDef(tokenArg model.Expression) (string, string
 
 	// Compute the resource type from the Pulumi type token.
 	pkg, module, member, _ := pcl.DecomposeToken(token, tokenRange)
+	if fn, found := g.findFunctionSchema(tokenArg); found {
+		pkg = extensionPackageName(pkg, fn.PackageReference)
+	}
 	pkg = sanitizeImport(pkg)
 	module = sanitizeImport(module)
 	member = sanitizeImport(member)
@@ -753,8 +790,8 @@ func (g *generator) collectFunctionCallImports(functionCall *model.FunctionCallE
 				imports = append(imports, collectObjectImports(argumentsExpr, argumentExprType, "")...)
 			}
 		}
-	case "stack", "project", "organization":
-		// stack(), project(), and organization() functions are pulumi built-ins
+	case "stack", "project", "organization", "rootDirectory":
+		// stack(), project(), organization(), and rootDirectory() functions are pulumi built-ins
 		// they require the Deployment class
 		imports = append(imports, "com.pulumi.deployment.Deployment")
 	}
@@ -808,6 +845,10 @@ func (g *generator) collectImports(nodes []pcl.Node) []string {
 			outputVariable := node
 			_, diags := model.VisitExpression(outputVariable.Value, model.IdentityVisitor, visitFunctionCalls)
 			g.diagnostics = append(g.diagnostics, diags...)
+		case *pcl.PulumiBlock:
+			if node.RequiredVersion != nil {
+				imports = append(imports, "com.pulumi.deployment.Deployment")
+			}
 		}
 	}
 
@@ -900,6 +941,14 @@ func (g *generator) genPreamble(w io.Writer, nodes []pcl.Node) {
 			functionImports.Add("static com.pulumi.codegen.internal.Serialization.*")
 		case "readDir":
 			functionImports.Add("static com.pulumi.codegen.internal.Files.readDir")
+		case "readFile":
+			functionImports.Add("static com.pulumi.codegen.internal.Files.readFile")
+		case "filebase64":
+			functionImports.Add("static com.pulumi.codegen.internal.Files.fileBase64")
+		case "filebase64sha256":
+			functionImports.Add("static com.pulumi.codegen.internal.Files.fileBase64Sha256")
+		case "sha1":
+			functionImports.Add("static com.pulumi.codegen.internal.Strings.computeSHA1")
 		case "fileAsset":
 			functionImports.Add("com.pulumi.asset.FileAsset")
 		case "fileArchive":
@@ -933,12 +982,29 @@ func (g *generator) genPreamble(w io.Writer, nodes []pcl.Node) {
 		g.genImport(w, "com.pulumi.codegen.internal.KeyedValue")
 	}
 
-	if requiresImportingCustomResourceOptions(nodes) {
-		g.genImport(w, "com.pulumi.resources.CustomResourceOptions")
+	if containsStringLengthCall(nodes) {
+		g.genImport(w, "com.pulumi.codegen.internal.Strings")
 	}
 
-	g.genImport(w, "java.util.List")
+	if containsFunctionCall("toBase64", nodes) ||
+		containsFunctionCall("fromBase64", nodes) ||
+		containsFunctionCall("base64encode", nodes) ||
+		containsFunctionCall("base64decode", nodes) {
+		g.genImport(w, "java.util.Base64")
+	}
+
+	if containsFunctionCall("toBase64", nodes) ||
+		containsFunctionCall("fromBase64", nodes) ||
+		containsFunctionCall("base64encode", nodes) ||
+		containsFunctionCall("base64decode", nodes) ||
+		containsFunctionCall("file", nodes) {
+		g.genImport(w, "java.nio.charset.StandardCharsets")
+	}
+
+	g.genResourceOptionsImports(w, nodes)
+
 	g.genImport(w, "java.util.ArrayList")
+	g.genImport(w, "java.util.Arrays")
 	g.genImport(w, "java.util.Map")
 	g.genImport(w, "java.io.File")
 	g.genImport(w, "java.nio.file.Files")
@@ -964,17 +1030,81 @@ func (g *generator) genPostamble(w io.Writer, _ []pcl.Node) {
 		g.genIndent(w)
 		g.Fgen(w, "}\n")
 	})
+	g.genObjectConfigClasses(w)
 	g.Fprint(w, "}\n")
+}
+
+// genObjectConfigClasses emits a nested static class for each `object(...)`
+// config variable encountered. Each property becomes a private field (Gson
+// writes it reflectively during deserialization) exposed through a method
+// accessor that matches the `.attr()` style the traversal codegen emits.
+func (g *generator) genObjectConfigClasses(w io.Writer) {
+	for _, c := range g.objectConfigs {
+		g.Fprint(w, "\n")
+		g.Fprintf(w, "    public static class %s {\n", c.className)
+		propNames := make([]string, 0, len(c.objType.Properties))
+		for n := range c.objType.Properties {
+			propNames = append(propNames, n)
+		}
+		slices.Sort(propNames)
+		for _, propName := range propNames {
+			propType := c.objType.Properties[propName]
+			javaType := javaPropertyTypeName(model.ResolveOutputs(propType))
+			fieldName := names.MakeValidIdentifier(propName)
+			g.Fprintf(w, "        private %s %s;\n", javaType, fieldName)
+			g.Fprintf(w, "        public %s %s() { return %s; }\n", javaType, fieldName, fieldName)
+		}
+		g.Fprint(w, "    }\n")
+	}
+}
+
+// javaPropertyTypeName renders a PCL property type as a Java type expression
+// suitable for a config POJO field. Unsupported / dynamic shapes fall back to
+// `Object`, which Gson still deserializes losslessly via its generic handling.
+func javaPropertyTypeName(t model.Type) string {
+	t = unwrapOptional(t)
+	switch t := t.(type) {
+	case *model.ListType:
+		return "java.util.List<" + javaPropertyTypeName(t.ElementType) + ">"
+	case *model.MapType:
+		return "java.util.Map<String, " + javaPropertyTypeName(t.ElementType) + ">"
+	}
+	return javaErasedTypeName(t)
+}
+
+// javaErasedTypeName returns the raw Java class name for a PCL type, dropping
+// any generic parameterization. Suitable for `.class` literals and any other
+// context where Java erasure forbids generics.
+func javaErasedTypeName(t model.Type) string {
+	t = unwrapOptional(t)
+	switch t {
+	case model.BoolType:
+		return "Boolean"
+	case model.IntType:
+		return "Integer"
+	case model.NumberType:
+		return "Double"
+	case model.StringType:
+		return "String"
+	}
+	switch t.(type) {
+	case *model.ListType:
+		return "java.util.List"
+	case *model.MapType:
+		return "java.util.Map"
+	}
+	return "Object"
 }
 
 // resourceTypeName computes the Java resource class name for the given resource.
 func (g *generator) resourceTypeName(resource *pcl.Resource) string {
 	// Compute the resource type from the Pulumi type token.
-	pkg, module, member, diags := resource.DecomposeToken()
+	pkg, module, member, diags := pcl.DecomposeToken(resource.GetToken())
 	contract.Assertf(len(diags) == 0, "failed to decompose resource token: %v", diags)
 	if pkg == pulumiToken && module == providersToken {
 		member = "Provider"
 	}
+	member = names.Title(member)
 
 	if !g.emittedTypeImportSymbols.Has(pulumiResourceImport(resource, pkg, module, member)) {
 		// if we didn't emit an import statement for this symbol
@@ -983,7 +1113,7 @@ func (g *generator) resourceTypeName(resource *pcl.Resource) string {
 		return pulumiResourceImport(resource, pkg, module, member)
 	}
 
-	return names.Title(member)
+	return member
 }
 
 // resourceArgsTypeName computes the Java arguments class name for the given resource.
@@ -1049,30 +1179,90 @@ func hasCustomResourceOptions(resource *pcl.Resource) bool {
 		resource.Options.DependsOn != nil ||
 		resource.Options.Parent != nil ||
 		resource.Options.Protect != nil ||
+		resource.Options.DeleteBeforeReplace != nil ||
 		resource.Options.RetainOnDelete != nil ||
 		resource.Options.ImportID != nil ||
-		resource.Options.Provider != nil
+		resource.Options.Provider != nil ||
+		resource.Options.HideDiffs != nil ||
+		resource.Options.ReplaceOnChanges != nil ||
+		resource.Options.ReplaceWith != nil ||
+		resource.Options.ReplacementTrigger != nil ||
+		resource.Options.Aliases != nil ||
+		resource.Options.AdditionalSecretOutputs != nil ||
+		resource.Options.CustomTimeouts != nil ||
+		resource.Options.Version != nil
 }
 
-// Checks whether any resource within the program nodes has a custom resource option
-// in which case an import should be emitted
-func requiresImportingCustomResourceOptions(programNodes []pcl.Node) bool {
+// genResourceOptionsImports generates imports for the `CustomResourceOptions` and `Alias` classes.
+func (g *generator) genResourceOptionsImports(w io.Writer, programNodes []pcl.Node) {
+	customResourceOptions := false
+	hasAliases := false
+	hasCustomTimeouts := false
+
 	for _, node := range programNodes {
 		switch node := node.(type) {
 		case *pcl.Resource:
 			resource := node
 			if hasCustomResourceOptions(resource) {
-				return true
+				customResourceOptions = true
+				if resource.Options.Aliases != nil {
+					hasAliases = true
+				}
+				if resource.Options.CustomTimeouts != nil {
+					hasCustomTimeouts = true
+				}
 			}
 		}
 	}
 
-	return false
+	if customResourceOptions {
+		g.genImport(w, "com.pulumi.resources.CustomResourceOptions")
+	}
+	if hasAliases {
+		g.genImport(w, "com.pulumi.core.Alias")
+	}
+	if hasCustomTimeouts {
+		g.genImport(w, "com.pulumi.resources.CustomTimeouts")
+	}
 }
 
 func (g *generator) genCustomResourceOptions(w io.Writer, resource *pcl.Resource) {
 	g.Fgen(w, "CustomResourceOptions.builder()")
 	g.Indented(func() {
+		genPropertyPath := func(w io.Writer, expr model.Expression) {
+			// Resource property paths (ignoreChanges, replaceOnChanges, etc.) are
+			// ScopeTraversalExpressions referencing ResourceProperty objects. We need
+			// to serialize the traversal as a quoted string path, not as Java code.
+			if st, ok := expr.(*model.ScopeTraversalExpression); ok {
+				if rp, ok := st.Parts[len(st.Parts)-1].(*pcl.ResourceProperty); ok {
+					val, _ := rp.Value(nil)
+					g.genStringLiteral(w, val.AsString())
+					return
+				}
+			}
+			// Fallback: render the expression directly (e.g. if it's already a string literal).
+			g.Fgenf(w, "%v", expr)
+		}
+
+		genQuotedList := func(option string, expr model.Expression) {
+			g.genIndent(w)
+			g.Fgen(w, "."+option+"(")
+			switch expr := expr.(type) {
+			case *model.TupleConsExpression:
+				for index, v := range expr.Expressions {
+					genPropertyPath(w, v)
+					if index != len(expr.Expressions)-1 {
+						g.Fgen(w, ", ")
+					}
+				}
+			default:
+				genPropertyPath(w, expr)
+			}
+
+			g.Fgen(w, ")")
+			g.genNewline(w)
+		}
+
 		g.genNewline(w)
 		if resource.Options.Provider != nil {
 			g.genIndent(w)
@@ -1089,6 +1279,11 @@ func (g *generator) genCustomResourceOptions(w io.Writer, resource *pcl.Resource
 			g.Fgenf(w, ".retainOnDelete(%v)", resource.Options.RetainOnDelete)
 			g.genNewline(w)
 		}
+		if resource.Options.DeleteBeforeReplace != nil {
+			g.genIndent(w)
+			g.Fgenf(w, ".deleteBeforeReplace(%v)", resource.Options.DeleteBeforeReplace)
+			g.genNewline(w)
+		}
 		if resource.Options.Parent != nil {
 			g.genIndent(w)
 			g.Fgenf(w, ".parent(%v)", resource.Options.Parent)
@@ -1099,37 +1294,102 @@ func (g *generator) genCustomResourceOptions(w io.Writer, resource *pcl.Resource
 			g.Fgenf(w, ".dependsOn(%v)", resource.Options.DependsOn)
 			g.genNewline(w)
 		}
-		if resource.Options.IgnoreChanges != nil {
+		if resource.Options.ReplaceWith != nil {
 			g.genIndent(w)
-			g.Fgen(w, ".ignoreChanges(")
-			switch resource.Options.IgnoreChanges.(type) {
-			case *model.TupleConsExpression:
-				// when we have a list of expressions
-				// write each one of them between quotes
-				ignoredChanges := resource.Options.IgnoreChanges.(*model.TupleConsExpression)
-				for index, ignoredChange := range ignoredChanges.Expressions {
-					g.Fgenf(w, "\"%v\"", ignoredChange)
-
-					// write a comma between elements
-					// if we did not reach last expression
-					if index != len(ignoredChanges.Expressions)-1 {
-						g.Fgen(w, ", ")
-					}
-				}
-			default:
-				// ignored changes expression was NOT a list
-				// which is not really expected here
-				// we will write the expression as-is anyway
-				g.Fgenf(w, "\"%v\"", resource.Options.IgnoreChanges)
-			}
-
-			g.Fgen(w, ")")
+			g.Fgenf(w, ".replaceWith(%v)", resource.Options.ReplaceWith)
 			g.genNewline(w)
+		}
+		if resource.Options.ReplacementTrigger != nil {
+			g.genIndent(w)
+			exprType := model.ResolveOutputs(resource.Options.ReplacementTrigger.Type())
+			if _, ok := exprType.(*model.OutputType); ok {
+				g.Fgenf(w, ".replacementTrigger(%v)", resource.Options.ReplacementTrigger)
+			} else {
+				g.Fgenf(w, ".replacementTrigger(Output.of(%v))", resource.Options.ReplacementTrigger)
+			}
+			g.genNewline(w)
+		}
+		if resource.Options.IgnoreChanges != nil {
+			genQuotedList("ignoreChanges", resource.Options.IgnoreChanges)
+		}
+		if resource.Options.HideDiffs != nil {
+			genQuotedList("hideDiffs", resource.Options.HideDiffs)
+		}
+		if resource.Options.ReplaceOnChanges != nil {
+			genQuotedList("replaceOnChanges", resource.Options.ReplaceOnChanges)
+		}
+		if resource.Options.AdditionalSecretOutputs != nil {
+			genQuotedList("additionalSecretOutputs", resource.Options.AdditionalSecretOutputs)
 		}
 		if resource.Options.ImportID != nil {
 			g.genIndent(w)
 			g.Fgenf(w, ".importId(%v)", resource.Options.ImportID)
 			g.genNewline(w)
+		}
+		if resource.Options.Version != nil {
+			g.genIndent(w)
+			g.Fgenf(w, ".version(%v)", resource.Options.Version)
+			g.genNewline(w)
+		}
+		if resource.Options.CustomTimeouts != nil {
+			g.genIndent(w)
+			g.Fgen(w, ".customTimeouts(CustomTimeouts.builder()")
+			g.Indented(func() {
+				if obj, ok := resource.Options.CustomTimeouts.(*model.ObjectConsExpression); ok {
+					for _, item := range obj.Items {
+						key, diags := item.Key.Evaluate(&hcl.EvalContext{})
+						contract.Assertf(len(diags) == 0, "Expected no diagnostics, got %d", len(diags))
+						g.genNewline(w)
+						g.genIndent(w)
+						g.Fgenf(w, ".%s(CustomTimeouts.parseTimeoutString(%v))", key.AsString(), item.Value)
+					}
+				}
+			})
+			g.genNewline(w)
+			g.genIndent(w)
+			g.Fgen(w, ".build())")
+			g.genNewline(w)
+		}
+		if resource.Options.Aliases != nil {
+			g.genIndent(w)
+
+			g.Fgenf(w, ".aliases(")
+			for i, expr := range resource.Options.Aliases.(*model.TupleConsExpression).Expressions {
+				if i > 0 {
+					g.Fgenf(w, ", ")
+				}
+				// If the expression is a string literal, we can inline it directly.
+				if expr.Type().Equals(model.StringType) {
+					g.Fgenf(w, "Alias.withUrn(%v)", expr)
+					continue
+				}
+				// Otherwise pull off the fields dynamically.
+				obj := expr.(*model.ObjectConsExpression)
+
+				g.Fgenf(w, "Alias.builder()")
+				g.Indented(func() {
+					for _, item := range obj.Items {
+						g.genNewline(w)
+						g.genIndent(w)
+						// We need a literal key here.
+						key, diags := item.Key.Evaluate(&hcl.EvalContext{})
+						contract.Assertf(len(diags) == 0, "Expected no diagnostics, got %d", len(diags))
+
+						switch key.AsString() {
+						case "name":
+							g.Fgenf(w, ".name(%v)", item.Value)
+						case "noParent":
+							g.Fgenf(w, ".noParent()")
+						case "parent":
+							g.Fgenf(w, ".parent(%v)", item.Value)
+						}
+					}
+				})
+				g.Fgenf(w, ".build()")
+			}
+			g.Fgenf(w, ")")
+			g.genNewline(w)
+
 		}
 		g.genIndent(w)
 		g.Fgen(w, ".build()")
@@ -1148,6 +1408,19 @@ func typedResourceProperties(resource *pcl.Resource) map[string]schema.Type {
 	}
 
 	return resourceProperties
+}
+
+// Returns the set of property names that the schema pins to a constant value. Generated args types
+// supply these values themselves, and their setters are deprecated, so programs must not set them.
+func constPropertyNames(properties []*schema.Property) map[string]bool {
+	constProperties := map[string]bool{}
+	for _, property := range properties {
+		if property.ConstValue != nil {
+			constProperties[property.Name] = true
+		}
+	}
+
+	return constProperties
 }
 
 func (g *generator) genResource(w io.Writer, resource *pcl.Resource) {
@@ -1174,11 +1447,22 @@ func (g *generator) genResource(w io.Writer, resource *pcl.Resource) {
 		}
 	}
 
+	inputs := make([]*model.Attribute, 0, len(resource.Inputs))
+	constProperties := map[string]bool{}
+	if resource.Schema != nil {
+		constProperties = constPropertyNames(resource.Schema.InputProperties)
+	}
+	for _, input := range resource.Inputs {
+		if !constProperties[input.Name] {
+			inputs = append(inputs, input)
+		}
+	}
+
 	instantiate := func(resName string) {
 		resourceProperties := typedResourceProperties(resource)
-		if len(resource.Inputs) == 0 && !hasCustomResourceOptions(resource) {
+		if len(inputs) == 0 && !hasCustomResourceOptions(resource) {
 			g.Fgenf(w, "new %s(%s)", resourceTypeName, resName)
-		} else if len(resource.Inputs) == 0 && hasCustomResourceOptions(resource) {
+		} else if len(inputs) == 0 && hasCustomResourceOptions(resource) {
 			// generate empty resource args in this case
 			emptyArgs := resourceArgs + ".Empty"
 			g.Fgenf(w, "new %s(%s, %s, ", resourceTypeName, resName, emptyArgs)
@@ -1188,7 +1472,7 @@ func (g *generator) genResource(w io.Writer, resource *pcl.Resource) {
 			g.Fgenf(w, "new %s(%s, %s.builder()", resourceTypeName, resName, resourceArgs)
 			g.Fgen(w, "\n")
 			g.Indented(func() {
-				for _, attr := range resource.Inputs {
+				for _, attr := range inputs {
 					attributeIdent := names.MakeValidIdentifier(attr.Name)
 					attributeSchemaType := resourceProperties[attr.Name]
 					g.currentResourcePropertyType = attributeSchemaType
@@ -1287,17 +1571,74 @@ func (g *generator) genResource(w io.Writer, resource *pcl.Resource) {
 
 func (g *generator) genConfigVariable(w io.Writer, configVariable *pcl.ConfigVariable) {
 	g.genIndent(w)
+
+	configType := unwrapOptional(model.ResolveOutputs(configVariable.Type()))
+	name := names.MakeValidIdentifier(configVariable.Name())
+	logicalName := configVariable.LogicalName()
+	secret := ""
+	if configVariable.Secret {
+		secret = "Secret"
+	}
+
+	// `get`/`require` accessor suffix per typed config kind. Object/map/dynamic
+	// kinds use `getObject`/`requireObject` and need a second argument describing
+	// the shape: a `.class` literal for synthesized POJOs, a `TypeShape` builder
+	// expression for collections and dynamic values.
+	typeSuffix := "Object"
+	extraArg := ""
+	switch t := configType.(type) {
+	case *model.ObjectType:
+		className := names.Title(configVariable.Name()) + "Config"
+		g.objectConfigs = append(g.objectConfigs, objectConfigClass{className: className, objType: t})
+		extraArg = ", " + className + ".class"
+	case *model.MapType, *model.ListType:
+		extraArg = ", " + javaTypeShapeExpr(t)
+	default:
+		switch configType {
+		case model.BoolType:
+			typeSuffix = "Boolean"
+		case model.IntType:
+			typeSuffix = "Integer"
+		case model.NumberType:
+			typeSuffix = "Double"
+		case model.DynamicType:
+			extraArg = ", " + javaTypeShapeExpr(configType)
+		default:
+			typeSuffix = ""
+		}
+	}
+
 	if configVariable.DefaultValue != nil {
-		g.Fgenf(w, "final var %s = config.get(\"%s\").orElse(%v);",
-			names.MakeValidIdentifier(configVariable.Name()),
-			configVariable.Name(),
-			configVariable.DefaultValue)
+		g.Fgenf(w, "final var %s = config.get%s%s(%s%s).orElse(%v);",
+			name, secret, typeSuffix, escapedJavaString(logicalName), extraArg, configVariable.DefaultValue)
 	} else {
-		g.Fgenf(w, "final var %s = config.get(\"%s\");",
-			names.MakeValidIdentifier(configVariable.Name()),
-			configVariable.Name())
+		g.Fgenf(w, "final var %s = config.require%s%s(%s%s);",
+			name, secret, typeSuffix, escapedJavaString(logicalName), extraArg)
 	}
 	g.genNewline(w)
+}
+
+// javaTypeShapeExpr returns a Java expression that constructs a TypeShape for
+// the given PCL model type. Used for `map(...)` and dynamic configs; inline
+// `object(...)` configs use synthesized classes instead.
+func javaTypeShapeExpr(t model.Type) string {
+	switch t := t.(type) {
+	case *model.MapType:
+		return fmt.Sprintf("com.pulumi.core.TypeShape.map(String.class, %s)",
+			javaTypeClassExpr(t.ElementType))
+	case *model.ListType:
+		return fmt.Sprintf("com.pulumi.core.TypeShape.list(%s)",
+			javaTypeClassExpr(t.ElementType))
+	}
+	if t == model.DynamicType {
+		return "com.pulumi.core.TypeShape.map(String.class, Object.class)"
+	}
+	return "com.pulumi.core.TypeShape.of(Object.class)"
+}
+
+// javaTypeClassExpr returns a `X.class` expression for a PCL model type.
+func javaTypeClassExpr(t model.Type) string {
+	return javaErasedTypeName(t) + ".class"
 }
 
 func (g *generator) isFunctionInvoke(localVariable *pcl.LocalVariable) (*schema.Function, bool) {
@@ -1320,16 +1661,17 @@ func (g *generator) isFunctionInvoke(localVariable *pcl.LocalVariable) (*schema.
 func (g *generator) genLocalVariable(w io.Writer, localVariable *pcl.LocalVariable) {
 	g.genTrivia(w, localVariable.Definition.Tokens.Name)
 	variableName := localVariable.Name()
+	declaredName := names.MakeValidIdentifier(variableName)
 	functionSchema, isInvokeCall := g.isFunctionInvoke(localVariable)
 	g.genIndent(w)
 	if isInvokeCall {
 		g.functionInvokes[variableName] = functionSchema
 		invokeCall := localVariable.Definition.Value.(*model.FunctionCallExpression)
 		functionDefinitionWithApplies := g.lowerExpression(invokeCall, invokeCall.Signature.ReturnType)
-		g.Fgenf(w, "final var %s = %v;\n", variableName, functionDefinitionWithApplies)
+		g.Fgenf(w, "final var %s = %v;\n", declaredName, functionDefinitionWithApplies)
 	} else {
 		variable := localVariable.Definition.Value
-		g.Fgenf(w, "final var %s = %v;\n", variableName, g.lowerExpression(variable, variable.Type()))
+		g.Fgenf(w, "final var %s = %v;\n", declaredName, g.lowerExpression(variable, variable.Type()))
 	}
 	g.genNewline(w)
 }
@@ -1341,7 +1683,7 @@ func (g *generator) genOutputAssignment(w io.Writer, outputVariable *pcl.OutputV
 		targetType = model.NewOutputType(targetType)
 	}
 	rewrittenOutVar := g.lowerExpression(outputVariable.Value, targetType)
-	g.Fgenf(w, "ctx.export(\"%s\", %v);", outputVariable.Name(), rewrittenOutVar)
+	g.Fgenf(w, "ctx.export(%s, %v);", escapedJavaString(outputVariable.Name()), rewrittenOutVar)
 	g.genNewline(w)
 }
 
@@ -1355,6 +1697,14 @@ func (g *generator) genNode(w io.Writer, n pcl.Node) {
 		g.genLocalVariable(w, n)
 	case *pcl.OutputVariable:
 		g.genOutputAssignment(w, n)
+	case *pcl.PulumiBlock:
+		g.genPulumi(w, n)
+	}
+}
+
+func (g *generator) genPulumi(w io.Writer, v *pcl.PulumiBlock) {
+	if v.RequiredVersion != nil {
+		g.Fgenf(w, "%sDeployment.getInstance().requirePulumiVersion(%.v);\n", g.Indent, v.RequiredVersion)
 	}
 }
 

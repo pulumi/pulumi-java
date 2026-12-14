@@ -1,13 +1,16 @@
 package com.pulumi.serialization.internal;
 
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import com.google.protobuf.Struct;
 import com.google.protobuf.Value;
 import com.pulumi.Context;
+import com.pulumi.Log;
 import com.pulumi.core.Output;
 import com.pulumi.core.TypeShape;
 import com.pulumi.core.annotations.ResourceType;
 import com.pulumi.core.internal.Constants;
+import com.pulumi.deployment.internal.EngineLogger;
 import com.pulumi.resources.ComponentResource;
 import com.pulumi.resources.ComponentResourceOptions;
 import com.pulumi.resources.CustomResource;
@@ -69,6 +72,7 @@ class ResourceRefPropertyTest {
         var v = serializeToValueAsync(res).join();
 
         assertThat(v).isEqualTo(createCustomResourceReference(urn, id));
+        assertThat(serializeWithOutputValuesAsync(res).join()).isEqualTo(createCustomResourceReference(urn, id));
     }
 
     @ParameterizedTest
@@ -142,6 +146,7 @@ class ResourceRefPropertyTest {
         var v = serializeToValueAsync(res).join();
 
         assertThat(v).isEqualTo(createComponentResourceReference(urn));
+        assertThat(serializeWithOutputValuesAsync(res).join()).isEqualTo(createComponentResourceReference(urn));
     }
 
     @ParameterizedTest
@@ -316,6 +321,16 @@ class ResourceRefPropertyTest {
                     throw new IllegalArgumentException(String.format("Unknown resource '%s'", args.type));
             }
         }
+    }
+
+    /**
+     * Serializes like the input of a remote component: every resource resolves to a dependency URN.
+     */
+    private static CompletableFuture<Value> serializeWithOutputValuesAsync(Object value) {
+        var serializer = new Serializer(new Log(EngineLogger.ignore()),
+                resources -> CompletableFuture.completedFuture(ImmutableSet.of("urn:dependency")));
+        return serializer.serializeAsync("ResourceRefPropertyTest", value, true)
+                .thenApply(Serializer::createValue);
     }
 
     private static Value createCustomResourceReference(String urn, String id) {

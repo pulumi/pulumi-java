@@ -13,6 +13,8 @@ import java.lang.String;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import javax.annotation.Nullable;
 
 @CustomType
 public final class Data {
@@ -20,7 +22,9 @@ public final class Data {
     private Boolean boolean_;
     private Double float_;
     private InnerData innerData;
+    private @Nullable List<InnerData> innerDataList;
     private Integer integer;
+    private @Nullable InnerData optionalInner;
     private String string;
     private Map<String,String> stringMap;
 
@@ -37,8 +41,14 @@ public final class Data {
     public InnerData innerData() {
         return this.innerData;
     }
+    public List<InnerData> innerDataList() {
+        return this.innerDataList == null ? List.of() : this.innerDataList;
+    }
     public Integer integer() {
         return this.integer;
+    }
+    public Optional<InnerData> optionalInner() {
+        return Optional.ofNullable(this.optionalInner);
     }
     public String string() {
         return this.string;
@@ -60,7 +70,9 @@ public final class Data {
         private Boolean boolean_;
         private Double float_;
         private InnerData innerData;
+        private @Nullable List<InnerData> innerDataList;
         private Integer integer;
+        private @Nullable InnerData optionalInner;
         private String string;
         private Map<String,String> stringMap;
         public Builder() {}
@@ -70,7 +82,9 @@ public final class Data {
     	      this.boolean_ = defaults.boolean_;
     	      this.float_ = defaults.float_;
     	      this.innerData = defaults.innerData;
+    	      this.innerDataList = defaults.innerDataList;
     	      this.integer = defaults.integer;
+    	      this.optionalInner = defaults.optionalInner;
     	      this.string = defaults.string;
     	      this.stringMap = defaults.stringMap;
         }
@@ -111,11 +125,26 @@ public final class Data {
             return this;
         }
         @CustomType.Setter
+        public Builder innerDataList(@Nullable List<InnerData> innerDataList) {
+
+            this.innerDataList = innerDataList;
+            return this;
+        }
+        public Builder innerDataList(InnerData... innerDataList) {
+            return innerDataList(List.of(innerDataList));
+        }
+        @CustomType.Setter
         public Builder integer(Integer integer) {
             if (integer == null) {
               throw new MissingRequiredPropertyException("Data", "integer");
             }
             this.integer = integer;
+            return this;
+        }
+        @CustomType.Setter
+        public Builder optionalInner(@Nullable InnerData optionalInner) {
+
+            this.optionalInner = optionalInner;
             return this;
         }
         @CustomType.Setter
@@ -140,7 +169,9 @@ public final class Data {
             _resultValue.boolean_ = boolean_;
             _resultValue.float_ = float_;
             _resultValue.innerData = innerData;
+            _resultValue.innerDataList = innerDataList;
             _resultValue.integer = integer;
+            _resultValue.optionalInner = optionalInner;
             _resultValue.string = string;
             _resultValue.stringMap = stringMap;
             return _resultValue;

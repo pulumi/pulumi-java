@@ -20,10 +20,10 @@ class ResourceOptionsTest {
     private static Stream<Arguments> testMergeSharedOptions() {
         return Stream.of(
                 arguments(new TestResourceOptions(), new TestResourceOptions(), new TestResourceOptions(
-                        null, null, Output.of(List.of()), false, null,
-                        null, null, null, null, null, null, null, false, null
+                        null, null, Output.of(List.of()), null, null,
+                        null, null, null, null, null, null, null, null, null, null, null, null
                 )),
-                arguments(new TestResourceOptions(
+                arguments(                        new TestResourceOptions(
                                 null,
                                 null,
                                 null,
@@ -37,6 +37,9 @@ class ResourceOptionsTest {
                                 null,
                                 null,
                                 false,
+                                null,
+                                null,
+                                null,
                                 null
                         ),
                         new TestResourceOptions(
@@ -53,7 +56,10 @@ class ResourceOptionsTest {
                                 "urn",
                                 List.of(),
                                 true,
-                                "url"
+                                "url",
+                                null,
+                                null,
+                                null
                         ),
                         new TestResourceOptions(
                                 Output.of("id"),
@@ -69,7 +75,10 @@ class ResourceOptionsTest {
                                 "urn",
                                 List.of(),
                                 true,
-                                "url"
+                                "url",
+                                null,
+                                null,
+                                null
                         )
                 ) // TODO: more test cases
         );
@@ -106,7 +115,7 @@ class ResourceOptionsTest {
                 @Nullable Output<String> id,
                 @Nullable Resource parent,
                 @Nullable Output<List<Resource>> dependsOn,
-                boolean protect,
+                @Nullable Boolean protect,
                 @Nullable List<String> ignoreChanges,
                 @Nullable String version,
                 @Nullable ProviderResource provider,
@@ -115,12 +124,15 @@ class ResourceOptionsTest {
                 @Nullable List<Output<Alias>> aliases,
                 @Nullable String urn,
                 @Nullable List<String> replaceOnChanges,
-                boolean retainOnDelete,
-                @Nullable String pluginDownloadURL
+                @Nullable Boolean retainOnDelete,
+                @Nullable String pluginDownloadURL,
+                @Nullable List<String> hideDiffs,
+                @Nullable List<Resource> replaceWith,
+                @Nullable Output<?> replacementTrigger
         ) {
             super(id, parent, dependsOn, protect, ignoreChanges,
                     version, provider, customTimeouts, resourceTransformations,
-                    aliases, urn, replaceOnChanges, retainOnDelete, pluginDownloadURL);
+                    aliases, urn, replaceOnChanges, retainOnDelete, pluginDownloadURL, hideDiffs, replaceWith, replacementTrigger);
         }
     }
 

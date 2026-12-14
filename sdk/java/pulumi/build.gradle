@@ -4,6 +4,22 @@ plugins {
     id("maven-publish")
     id("com.google.protobuf") version "0.9.4"
     id("jacoco")
+    // The Kotlin plugin only provides the public API check below; the SDK has
+    // no Kotlin sources.
+    id("org.jetbrains.kotlin.jvm") version "2.3.0"
+}
+
+// `gradle :pulumi:updateLegacyAbi` writes the public API to api/pulumi.api.
+kotlin {
+    abiValidation {
+        enabled = true
+        filters {
+            excluded {
+                // Classes generated from the Pulumi protobuf definitions.
+                byNames.addAll("pulumirpc.**", "codegen.**", "com.google.rpc.**")
+            }
+        }
+    }
 }
 
 version = System.getenv("PULUMI_JAVA_SDK_VERSION") ?: "0.0.1"
@@ -13,6 +29,10 @@ java {
         languageVersion = JavaLanguageVersion.of(11)
     }
     withJavadocJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs.addAll(['-Xlint:all', '-Werror'])
 }
 
 repositories {
@@ -30,6 +50,8 @@ def guavaVersion = "32.1.2-jre"
 def assertjCoreVersion = "3.27.1"
 def junitVersion = "5.11.4"
 def mockitoCoreVersion = "5.14.2"
+def opentelemetryVersion = "1.40.0"
+def opentelemetryInstrumentationVersion = "2.6.0"
 
 dependencies {
     implementation("io.grpc:grpc-protobuf:${grpcVersion}") {
@@ -70,6 +92,11 @@ dependencies {
     }
 
     implementation("org.yaml:snakeyaml:2.3")
+
+    implementation("io.opentelemetry:opentelemetry-api:${opentelemetryVersion}")
+    implementation("io.opentelemetry:opentelemetry-sdk:${opentelemetryVersion}")
+    implementation("io.opentelemetry:opentelemetry-exporter-otlp:${opentelemetryVersion}")
+    implementation("io.opentelemetry.instrumentation:opentelemetry-grpc-1.6:${opentelemetryInstrumentationVersion}-alpha")
 
     implementation("com.github.zafarkhaja:java-semver:0.10.2")
 
@@ -283,11 +310,26 @@ publishing {
 }
 
 javadoc {
+    // Run javadoc with JDK 17+ so we can use its -Werror flag. JDK 11's
+    // javadoc has no equivalent. The compiled classes still target JDK 11
+    // via the `java { toolchain { ... } }` block above.
+    javadocTool = javaToolchains.javadocToolFor {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+
     if (JavaVersion.current().isJava9Compatible()) {
         options.addBooleanOption('html5', true)
     }
+    options.encoding = 'UTF-8'
     options.jFlags("-Xmx8g", "-Xms512m")
 
+    options.addBooleanOption('Werror', true)
+    // Enforce all doclint checks except 'missing', i.e. fail the build on broken
+    // HTML, bad @link references, syntax errors, etc., but tolerate pre-existing
+    // methods that lack @param/@return tags. Fixing those is tracked separately.
+    options.addStringOption('Xdoclint:all,-missing', '-quiet')
+
+    exclude("codegen")
     exclude("com/google/rpc")
     exclude("com/pulumi/bootstrap/internal")
     exclude("com/pulumi/codegen/internal")

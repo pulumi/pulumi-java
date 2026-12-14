@@ -1,4 +1,4 @@
-.PHONY: build ensure test_all test_auto install
+.PHONY: build ensure test_all test_auto install update_api
 
 # Builds the project and runs fast unit tests.
 build::		ensure
@@ -16,6 +16,11 @@ test_all::		ensure
 # Builds the project and runs only auto tests.
 test_auto::		ensure
 	gradle --console=plain build autoTest
+
+# Writes the public API of the SDK to pulumi/api/pulumi.api. CI fails if
+# the committed file differs from the generated file.
+update_api::	ensure
+	gradle --console=plain :pulumi:updateLegacyAbi
 
 # Installs the package into a local Maven repository - `~/.m2` by
 # default.

@@ -2,13 +2,14 @@ package com.pulumi.deployment.internal;
 
 import com.google.common.util.concurrent.ListenableFuture;
 import com.pulumi.core.internal.ContextAwareCompletableFuture;
+import com.pulumi.internal.GrpcRecursionLimit;
 import io.grpc.ManagedChannelBuilder;
 import pulumirpc.EngineGrpc;
 import pulumirpc.EngineOuterClass.GetRootResourceRequest;
 import pulumirpc.EngineOuterClass.GetRootResourceResponse;
 import pulumirpc.EngineOuterClass.LogRequest;
-import pulumirpc.EngineOuterClass.SetRootResourceRequest;
-import pulumirpc.EngineOuterClass.SetRootResourceResponse;
+import pulumirpc.EngineOuterClass.RequirePulumiVersionRequest;
+import pulumirpc.EngineOuterClass.RequirePulumiVersionResponse;
 
 import java.util.concurrent.CompletableFuture;
 
@@ -22,13 +23,16 @@ public class GrpcEngine implements Engine {
     public GrpcEngine(String engine) {
         // maxRpcMessageSize raises the gRPC Max Message size from `4194304` (4mb) to `419430400` (400mb)
         var maxRpcMessageSizeInBytes = 400 * 1024 * 1024;
-        this.engine = newFutureStub(
-                ManagedChannelBuilder
-                        .forTarget(engine)
-                        .usePlaintext() // disable TLS
-                        .maxInboundMessageSize(maxRpcMessageSizeInBytes)
-                        .build()
-        );
+        var channelBuilder = ManagedChannelBuilder
+                .forTarget(engine)
+                .usePlaintext() // disable TLS
+                .maxInboundMessageSize(maxRpcMessageSizeInBytes)
+                .intercept(GrpcRecursionLimit.clientInterceptor());
+        var interceptor = Instrumentation.getClientInterceptor();
+        if (interceptor != null) {
+            channelBuilder.intercept(interceptor);
+        }
+        this.engine = newFutureStub(channelBuilder.build());
     }
 
     @Override
@@ -37,13 +41,13 @@ public class GrpcEngine implements Engine {
     }
 
     @Override
-    public CompletableFuture<SetRootResourceResponse> setRootResourceAsync(SetRootResourceRequest request) {
-        return toContextAwareCompletableFuture(this.engine.setRootResource(request));
+    public CompletableFuture<GetRootResourceResponse> getRootResourceAsync(GetRootResourceRequest request) {
+        return toContextAwareCompletableFuture(this.engine.getRootResource(request));
     }
 
     @Override
-    public CompletableFuture<GetRootResourceResponse> getRootResourceAsync(GetRootResourceRequest request) {
-        return toContextAwareCompletableFuture(this.engine.getRootResource(request));
+    public CompletableFuture<RequirePulumiVersionResponse> requirePulumiVersionAsync(RequirePulumiVersionRequest request) {
+        return toContextAwareCompletableFuture(this.engine.requirePulumiVersion(request));
     }
 
     private <T> CompletableFuture<T> toContextAwareCompletableFuture(ListenableFuture<T> listenableFuture) {

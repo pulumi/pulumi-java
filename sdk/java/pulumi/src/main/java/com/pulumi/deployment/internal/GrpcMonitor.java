@@ -2,10 +2,10 @@ package com.pulumi.deployment.internal;
 
 import com.google.common.util.concurrent.ListenableFuture;
 import com.pulumi.core.internal.ContextAwareCompletableFuture;
+import com.pulumi.internal.GrpcRecursionLimit;
 import com.pulumi.resources.Resource;
 import io.grpc.ManagedChannelBuilder;
 import pulumirpc.Provider.CallResponse;
-import pulumirpc.Provider.InvokeResponse;
 import pulumirpc.Resource.ReadResourceRequest;
 import pulumirpc.Resource.ReadResourceResponse;
 import pulumirpc.Resource.RegisterPackageRequest;
@@ -15,6 +15,7 @@ import pulumirpc.Resource.RegisterResourceRequest;
 import pulumirpc.Resource.RegisterResourceResponse;
 import pulumirpc.Resource.ResourceCallRequest;
 import pulumirpc.Resource.ResourceInvokeRequest;
+import pulumirpc.Resource.ResourceInvokeResponse;
 import pulumirpc.Resource.SupportsFeatureRequest;
 import pulumirpc.Resource.SupportsFeatureResponse;
 import pulumirpc.ResourceMonitorGrpc;
@@ -30,13 +31,16 @@ public class GrpcMonitor implements Monitor {
     public GrpcMonitor(String monitor) {
         // maxRpcMessageSize raises the gRPC Max Message size from `4194304` (4mb) to `419430400` (400mb)
         var maxRpcMessageSizeInBytes = 400 * 1024 * 1024;
-        this.monitor = newFutureStub(
-                ManagedChannelBuilder
-                        .forTarget(monitor)
-                        .usePlaintext() // disable TLS
-                        .maxInboundMessageSize(maxRpcMessageSizeInBytes)
-                        .build()
-        );
+        var channelBuilder = ManagedChannelBuilder
+                .forTarget(monitor)
+                .usePlaintext() // disable TLS
+                .maxInboundMessageSize(maxRpcMessageSizeInBytes)
+                .intercept(GrpcRecursionLimit.clientInterceptor());
+        var interceptor = Instrumentation.getClientInterceptor();
+        if (interceptor != null) {
+            channelBuilder.intercept(interceptor);
+        }
+        this.monitor = newFutureStub(channelBuilder.build());
     }
 
     @Override
@@ -45,7 +49,7 @@ public class GrpcMonitor implements Monitor {
     }
 
     @Override
-    public CompletableFuture<InvokeResponse> invokeAsync(ResourceInvokeRequest request) {
+    public CompletableFuture<ResourceInvokeResponse> invokeAsync(ResourceInvokeRequest request) {
         return toContextAwareCompletableFuture(this.monitor.invoke(request));
     }
 
