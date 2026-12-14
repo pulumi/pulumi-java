@@ -25,7 +25,7 @@ jobs:
         uses: pulumi/esc-action@eec71a90d9989af7ff14bd700b83fc72fae36119 # v4
         with:
           pulumi-access-token: ${{ steps.pulumi-auth.outputs.pulumi-access-token }}
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Run Build
         uses: peter-evans/slash-command-dispatch@v4
         with:
