@@ -1,5 +1,5 @@
 [tools]
-changie = "1.24.2"
+changie = "1.27.0"
 go = "1.26.10"
 golangci-lint = "2.9.0"
 "github:pulumi/pulumi" = "latest"
