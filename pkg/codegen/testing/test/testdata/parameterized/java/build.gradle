@@ -74,7 +74,7 @@ def genPulumiResources = tasks.register('genPulumiResources') {
             parameterization {
                 name "pkg"
                 version resolvedVersion
-                value "cGtn"
+                value 'cGtn'
             }
         }
         def infoJson = builder.toPrettyString()

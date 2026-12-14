@@ -119,6 +119,22 @@ func (g *generator) GenAnonymousFunctionExpression(w io.Writer, expr *model.Anon
 }
 
 func (g *generator) GenBinaryOpExpression(w io.Writer, expr *model.BinaryOpExpression) {
+	if (expr.Operation == hclsyntax.OpEqual || expr.Operation == hclsyntax.OpNotEqual) &&
+		(unwrapOptional(expr.LeftOperand.Type()).Equals(model.StringType) ||
+			unwrapOptional(expr.RightOperand.Type()).Equals(model.StringType)) {
+		// Java's == compares string identities, not their values. Use a null-safe comparison
+		// unless the left operand is a non-optional string.
+		if expr.Operation == hclsyntax.OpNotEqual {
+			g.Fgen(w, "!")
+		}
+		if expr.LeftOperand.Type().Equals(model.StringType) {
+			g.Fgenf(w, "%.20v.equals(%v)", expr.LeftOperand, expr.RightOperand)
+		} else {
+			g.Fgenf(w, "java.util.Objects.equals(%v, %v)", expr.LeftOperand, expr.RightOperand)
+		}
+		return
+	}
+
 	opstr, precedence := "", g.GetPrecedence(expr)
 	switch expr.Operation {
 	case hclsyntax.OpAdd:
@@ -155,7 +171,7 @@ func (g *generator) GenBinaryOpExpression(w io.Writer, expr *model.BinaryOpExpre
 }
 
 func (g *generator) GenConditionalExpression(w io.Writer, expr *model.ConditionalExpression) {
-	g.Fgenf(w, "%.4v ? %.4v : %.4v", expr.Condition, expr.TrueResult, expr.FalseResult)
+	g.Fgenf(w, "%.4o ? %.4v : %.4v", expr.Condition, expr.TrueResult, expr.FalseResult)
 }
 
 func (g *generator) GenForExpression(w io.Writer, _ *model.ForExpression) {
@@ -166,9 +182,13 @@ func (g *generator) genApply(w io.Writer, expr *model.FunctionCallExpression) {
 	// Extract the list of outputs and the continuation expression from the `__apply` arguments.
 	applyArgs, then := pcl.ParseApplyCall(expr)
 
+	method := "applyValue"
+	if traversesResource(then.Body) {
+		method = "apply"
+	}
+
 	if len(applyArgs) == 1 {
-		// If we only have a single output, just generate a normal `.applyValue`
-		g.Fgenf(w, "%.v.applyValue(%.v)", applyArgs[0], then)
+		g.Fgenf(w, "%.v.%s(%.v)", applyArgs[0], method, then)
 	} else {
 		// Otherwise, generate a call to `Output.tuple(...)`.
 		g.Fgen(w, "Output.tuple(")
@@ -179,8 +199,28 @@ func (g *generator) genApply(w io.Writer, expr *model.FunctionCallExpression) {
 			g.Fgenf(w, "%.v", o)
 		}
 
-		g.Fgenf(w, ").applyValue(%.v)", then)
+		g.Fgenf(w, ").%s(%.v)", method, then)
 	}
+}
+
+// traversesResource reports whether expr reads a property of a resource. The Java getters of a resource return
+// outputs, so an apply that returns such a property must flatten its result. PCL does not show this in the type of
+// expr, because pcl.RewriteApplies resolves the outputs of every traversal part.
+func traversesResource(expr model.Expression) bool {
+	traversal, ok := expr.(*model.ScopeTraversalExpression)
+	if !ok {
+		return false
+	}
+	for _, part := range traversal.Parts[:len(traversal.Parts)-1] {
+		if obj, ok := model.GetTraversableType(part).(*model.ObjectType); ok {
+			for _, a := range obj.Annotations {
+				if _, ok := a.(*schema.ResourceType); ok {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func (g *generator) genRange(w io.Writer, call *model.FunctionCallExpression, entries bool) {
@@ -518,6 +558,17 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 	case "sha1":
 		// Assuming the existence of the following helper method located earlier in the preamble
 		g.Fgenf(w, "computeSHA1(%v)", expr.Args[0])
+	case "max", "min":
+		if expr.ExpandFinal {
+			g.genNYI(w, "call %v with an expanded argument", expr.Name)
+			return
+		}
+		// Math.max and Math.min take exactly two arguments, so nest the calls for more arguments.
+		last := len(expr.Args) - 1
+		for _, arg := range expr.Args[:last] {
+			g.Fgenf(w, "Math.%s(%v, ", expr.Name, arg)
+		}
+		g.Fgenf(w, "%v%s", expr.Args[last], strings.Repeat(")", last))
 	case "stack":
 		g.Fgen(w, "Deployment.getInstance().getStackName()")
 	case "project":
@@ -594,39 +645,8 @@ func (g *generator) GenIndexExpression(w io.Writer, expr *model.IndexExpression)
 	g.Fgenf(w, "%v[%v]", expr.Collection, expr.Key)
 }
 
-func (g *generator) escapeString(v string, verbatim, expressions bool) string {
-	builder := strings.Builder{}
-	for _, c := range v {
-		if !verbatim {
-			if c == '"' || c == '\\' {
-				builder.WriteRune('\\')
-			}
-		}
-		if expressions && (c == '{' || c == '}') {
-			builder.WriteRune(c)
-		}
-		builder.WriteRune(c)
-	}
-	return builder.String()
-}
-
 func (g *generator) genStringLiteral(w io.Writer, v string) {
-	newlines := strings.Contains(v, "\n")
-	if !newlines {
-		// This string does not contain newlines so we'll generate a regular string literal. Quotes and backslashes
-		// will be escaped in conformance with
-		// https://docs.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/lexical-structure
-		g.Fgen(w, "\"")
-		g.Fgen(w, g.escapeString(v, false, false))
-		g.Fgen(w, "\"")
-	} else {
-		// This string does contain newlines, so we'll generate a verbatim string literal. Quotes will be escaped
-		// in conformance with
-		// https://docs.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/lexical-structure
-		g.Fgen(w, "@\"")
-		g.Fgen(w, g.escapeString(v, true, false))
-		g.Fgen(w, "\"")
-	}
+	g.Fgenf(w, "%s", escapedJavaString(v))
 }
 
 // enumForType returns the underlying *schema.EnumType if t is an enum (possibly wrapped in
@@ -984,7 +1004,7 @@ func (g *generator) genRelativeTraversal(w io.Writer, traversal hcl.Traversal,
 		switch key.Type() {
 		case cty.String:
 			if isMapLikeType(sourceType) {
-				g.Fgenf(w, ".get(\"%s\")", key.AsString())
+				g.Fgenf(w, ".get(%s)", escapedJavaString(key.AsString()))
 			} else {
 				// Match the getter names the SDK generator emits, which escape Java keywords (default -> default_).
 				g.Fgenf(w, ".%s()", names.Ident(key.AsString()).AsProperty().Getter())
@@ -1147,16 +1167,23 @@ func (g *generator) GenTupleConsExpression(w io.Writer, expr *model.TupleConsExp
 		g.Fgen(w, "Arrays.asList(")
 	}
 
+	nullCast := "(Object) null"
+	if g.currentResourcePropertyType == nil {
+		if elementType := tupleElementTypeName(expr); elementType != "" {
+			nullCast = "(" + elementType + ") null"
+		}
+	}
+
 	// Generate each element against the array's element type, so that an
 	// element is typed the same way a scalar property would be (for example,
 	// a string literal in a list of enums becomes the enum member).
 	genElement := func(w io.Writer, value model.Expression) {
-		g.genNullableTupleElement(w, value)
+		g.genNullableTupleElement(w, value, nullCast)
 	}
 	if arrayType, ok := codegen.UnwrapType(g.currentResourcePropertyType).(*schema.ArrayType); ok {
 		genElement = func(w io.Writer, value model.Expression) {
 			g.typedObjectExprScope(codegen.UnwrapType(arrayType.ElementType), func() {
-				g.genNullableTupleElement(w, value)
+				g.genNullableTupleElement(w, value, nullCast)
 			})
 		}
 	}
@@ -1194,14 +1221,45 @@ func (g *generator) GenTupleConsExpression(w io.Writer, expr *model.TupleConsExp
 	closeList()
 }
 
-// genNullableTupleElement generates a tuple element, casting null literals to Object
-// to avoid ambiguity with varargs in Arrays.asList().
-func (g *generator) genNullableTupleElement(w io.Writer, expr model.Expression) {
+// genNullableTupleElement generates a tuple element, casting null literals with
+// nullCast to avoid ambiguity with varargs in Arrays.asList() and to type the list.
+func (g *generator) genNullableTupleElement(w io.Writer, expr model.Expression, nullCast string) {
 	if lit, ok := expr.(*model.LiteralValueExpression); ok && lit.Value.IsNull() {
-		g.Fgen(w, "(Object) null")
+		g.Fgen(w, nullCast)
 	} else {
 		g.Fgenf(w, "%.v", expr)
 	}
+}
+
+func tupleElementTypeName(expr *model.TupleConsExpression) string {
+	typeName := ""
+	for _, element := range expr.Expressions {
+		if lit, ok := element.(*model.LiteralValueExpression); ok && lit.Value.IsNull() {
+			continue
+		}
+		elementType := model.ResolveOutputs(element.Type())
+		if constType, ok := elementType.(*model.ConstType); ok {
+			elementType = constType.Type
+		}
+		if !isScalarType(elementType) {
+			return ""
+		}
+		name := javaErasedTypeName(elementType)
+		if typeName == "" {
+			typeName = name
+		} else if typeName != name {
+			return ""
+		}
+	}
+	return typeName
+}
+
+func isScalarType(t model.Type) bool {
+	switch unwrapOptional(t) {
+	case model.BoolType, model.IntType, model.NumberType, model.StringType:
+		return true
+	}
+	return false
 }
 
 func (g *generator) GenUnaryOpExpression(w io.Writer, expr *model.UnaryOpExpression) {

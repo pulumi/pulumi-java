@@ -4,6 +4,22 @@ plugins {
     id("maven-publish")
     id("com.google.protobuf") version "0.9.4"
     id("jacoco")
+    // The Kotlin plugin only provides the public API check below; the SDK has
+    // no Kotlin sources.
+    id("org.jetbrains.kotlin.jvm") version "2.3.0"
+}
+
+// `gradle :pulumi:updateLegacyAbi` writes the public API to api/pulumi.api.
+kotlin {
+    abiValidation {
+        enabled = true
+        filters {
+            excluded {
+                // Classes generated from the Pulumi protobuf definitions.
+                byNames.addAll("pulumirpc.**", "codegen.**", "com.google.rpc.**")
+            }
+        }
+    }
 }
 
 version = System.getenv("PULUMI_JAVA_SDK_VERSION") ?: "0.0.1"

@@ -78,7 +78,7 @@ def genPulumiResources = tasks.register('genPulumiResources') {
             extensionParameterization {
                 name "myborrow"
                 version resolvedVersion
-                value "V2lkZ2V0"
+                value 'V2lkZ2V0'
             }
         }
         def infoJson = builder.toPrettyString()

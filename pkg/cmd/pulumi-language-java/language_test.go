@@ -155,8 +155,6 @@ func TestLanguage(t *testing.T) {
 var expectedFailures = map[string]string{
 	"l1-builtin-try":                         "#1683 Fix l1-builtin-try/can",
 	"l1-builtin-can":                         "#1683 Fix l1-builtin-try/can",
-	"l1-keyword-overlap":                     "#1681 Fix l1-keyword-overlap",
-	"l1-output-string":                       "#1562 Large string literals are not generated correctly",
 	"l1-proxy-index":                         "compilation error",
 	"l2-component-call-simple":               "#1680 Fix l2-component-call-simple",
 	"l2-resource-option-deleted-with":        "#1682 Fix l2-resource-option-deleted-with",
@@ -167,8 +165,6 @@ var expectedFailures = map[string]string{
 	"l2-provider-grpc-config-secret":         "#1568 Don't generate duplicate files",
 	"l2-provider-grpc-config":                "#1568 Don't generate duplicate files",
 	"l2-proxy-index":                         "compilation error",
-	"l2-component-component-resource-ref":    "components with resources as inputs/outputs not supported",
-	"l2-component-program-resource-ref":      "components with resources as inputs/outputs not supported",
 	"l2-resource-secret":                     "#1564 Fix l2-resource-secret",
 	"l2-namespaced-provider":                 "components with resources as inputs/outputs not supported",
 	"l2-component-property-deps":             "compilation error",
@@ -209,12 +205,10 @@ var expectedFailures = map[string]string{
 	"provider-replacement-trigger-component": "https://github.com/pulumi/pulumi-java/issues/2007",
 	"provider-depends-on-component":          "https://github.com/pulumi/pulumi-java/issues/2023",
 	"provider-ignore-changes-component":      "https://github.com/pulumi/pulumi-java/issues/2024",
-	"l1-config-secret":                       "compilation error: applyValue called on plain String",
 	"l1-builtin-object":                      "compilation error: illegal start of expression",
 	"l2-builtin-object":                      "compilation error: illegal start of expression",
 	"l3-range":                               "compilation error: KeyedValue.of() expects Iterable, got String",
 	"l1-builtin-list":                        "compilation error: array indexing on String",
-	"l2-resource-elide-unknowns":             "compilation error: array indexing on List and missing .x() method on Map", //nolint:lll
 	"l1-builtin-require-pulumi-version":      "requirePulumiVersion method not found on DeploymentInstance",
 	"l2-resource-name-type":                  "TODO: call pulumiResourceName/pulumiResourceType not implemented",
 	"l2-resource-any":                        "compilation error: any-typed property generates a multi-argument .value() call",                       //nolint:lll
@@ -241,7 +235,6 @@ var expectedFailures = map[string]string{
 	"l2-resource-config-objects":             "compilation error: type mismatch in config object arguments",
 	"l2-resource-config-primitives":          "compilation error: type mismatch in config primitive arguments",
 	"l3-rewrite-conversions":                 "expected 5 resources in snapshot but only got 2",
-	"l1-builtin-sha1":                        "compilation error: cannot find symbol computeSHA1",
 	"l2-resource-optional":                   "compilation error: syntax errors in generated code",
 	"l2-resource-primitive-defaults":         "compilation error: syntax errors in generated code",
 	"l3-component-config-objects":            "missing expected dependency primitive",
@@ -265,7 +258,6 @@ var expectedFailures = map[string]string{
 	"l3-component-nested":                    "Failure after updating to 3.232",
 	"l2-id-type":                             "Failure after updating to 3.232",
 	"l2-resource-option-replacement-trigger": "Failure after updating to 3.232",
-	"l1-builtin-min-max":                     "Failure after updating to 3.232",
 	"l2-index-mod":                           "Failure after updating to 3.232",
 	"l2-resource-option-hooks":               "Failure after updating to 3.232",
 
@@ -273,7 +265,6 @@ var expectedFailures = map[string]string{
 	"l2-component-call-plain":         "plain provider call not implemented (added in 3.234)",
 	"provider-builtin-info-component": "language component providers not implemented (added in 3.234)",
 
-	"l1-config-types-optional":       "Failure after updating to 3.239",
 	"l2-map-keys-adversarial":        "Failure after updating to 3.239",
 	"l2-resource-hook-ignore-errors": "Failure after updating to 3.239",
 	"l2-resource-hook-after-failure": "Failure after updating to 3.239",
@@ -308,8 +299,7 @@ var expectedFailures = map[string]string{
 	"l2-failed-create-component-continue-on-error": "SDK registers dependent although the remote component it depends on failed to create, expected dependent to be skipped (added in 3.272)", //nolint:lll
 	"policy-unknowns": "no policy pack support: policy packs specified but no policy pack directory given (added in 3.272)", //nolint:lll
 
-	"l1-operator-precedence": "programgen drops the parentheses around a conditional used as a conditional's condition, so conditionalCondition is false instead of \"no\" (added in 3.273)", //nolint:lll
-	"l2-resource-exists":     "resourceExists intrinsic not implemented in programgen, outputs are literal \"TODO: call resourceExists\" strings (added in 3.273)",                           //nolint:lll
+	"l2-resource-exists": "resourceExists intrinsic not implemented in programgen, outputs are literal \"TODO: call resourceExists\" strings (added in 3.273)", //nolint:lll
 
 	"l2-resource-ref-in-object-type": "missing objectref SDK snapshot under testdata/sdks/objectref-62.0.0, codegen for the new objectref schema has not been generated yet (added in 3.275)", //nolint:lll
 
@@ -317,6 +307,9 @@ var expectedFailures = map[string]string{
 	"l2-resource-array-or-any-object":     "compilation error: programgen passes list elements as varargs to a builder method that takes Either<List<ItemArgs>,Object> (added in 3.279)", //nolint:lll
 	"l2-resource-array-or-any-primitive":  "compilation error: programgen passes list elements as varargs to a builder method that takes Either<List<String>,Object> (added in 3.279)",   //nolint:lll
 	"provider-nested-construct-failure":   "language component providers not implemented: provider nested-failure needs a language providers directory (added in 3.279)",                 //nolint:lll
+
+	"l2-quoted-names":                    "compilation error: quoted PCL names generate invalid Java identifiers such as -Resource_v1.x/thing-2 and @top_ (added in 3.280)", //nolint:lll
+	"l2-resource-failure-source-context": "SDK does not send a source context with the failed resource registration (added in 3.280)",                                       //nolint:lll
 }
 
 // runTestingHost boots up a new instance of the language conformance test runner, `pulumi-test-language`, as well as a

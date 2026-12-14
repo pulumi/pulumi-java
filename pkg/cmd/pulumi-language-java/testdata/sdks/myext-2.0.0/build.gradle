@@ -77,7 +77,7 @@ def genPulumiResources = tasks.register('genPulumiResources') {
             extensionParameterization {
                 name "myext"
                 version resolvedVersion
-                value "SGVsbG8="
+                value 'SGVsbG8='
             }
         }
         def infoJson = builder.toPrettyString()
