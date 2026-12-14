@@ -54,7 +54,7 @@ jobs:
           check-latest: true
       - name: Get the latest version
         id: latest
-        uses: miniscruff/changie-action@v2
+        uses: miniscruff/changie-action@6dcc2533cac0495148ed4046c438487e4dceaa23 # v2
         with:
           args: latest
       - name: Add env vars
@@ -96,7 +96,7 @@ jobs:
           echo "AZURE_SIGNING_ACCESS_TOKEN=${AZURE_SIGNING_ACCESS_TOKEN}" >> "$GITHUB_ENV"
       - name: Run GoReleaser
         if: steps.check-release.outputs.exists == 'false'
-        uses: goreleaser/goreleaser-action@v6
+        uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6
         env:
           SIGN_WINDOWS_BINARIES: 'true'
           JSIGN_JAR: ${{ runner.temp }}/jsign.jar
