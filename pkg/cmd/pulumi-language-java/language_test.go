@@ -264,8 +264,6 @@ var expectedFailures = map[string]string{
 	"l2-resource-hook-ignore-errors": "Failure after updating to 3.239",
 	"l2-resource-hook-after-failure": "Failure after updating to 3.239",
 
-	"l1-expand-final": "not implemented",
-
 	"l3-resource-keyword-overlap": "compilation error: keyword overlap generates undefined symbol (added in 3.247)",
 
 	"l2-recover-invoke": "recover intrinsic not implemented in programgen (added in 3.252, renamed in 3.269)",
