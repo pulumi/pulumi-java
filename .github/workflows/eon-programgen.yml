@@ -1,0 +1,37 @@
+name: Trigger Eon programgen
+
+on:
+  pull_request_target:
+    types: [closed]
+
+permissions:
+  id-token: write
+
+jobs:
+  trigger:
+    if: contains(github.event.pull_request.labels.*.name, 'Eon Fixing Programgen')
+    runs-on: ubuntu-latest
+    env:
+      ESC_ACTION_ENVIRONMENT: pulumi/github-secrets/pulumi-pulumi-java
+      ESC_ACTION_EXPORT_ENVIRONMENT_VARIABLES: EON_PROGRAMGEN_WEBHOOK_URL,EON_PROGRAMGEN_WEBHOOK_KEY
+    steps:
+      - name: Authenticate with Pulumi Cloud
+        id: pulumi-auth
+        uses: pulumi/auth-actions@273044cc19e63ea565285da8edd4e059126a0bdb # v2
+        with:
+          organization: pulumi
+          requested-token-type: urn:pulumi:token-type:access_token:organization
+          export-environment-variables: false
+      - name: Fetch webhook configuration from ESC
+        uses: pulumi/esc-action@eec71a90d9989af7ff14bd700b83fc72fae36119 # v4
+        with:
+          pulumi-access-token: ${{ steps.pulumi-auth.outputs.pulumi-access-token }}
+      - name: Start the next Eon task
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        shell: bash
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 60 \
+            --header "Authorization: Bearer ${EON_PROGRAMGEN_WEBHOOK_KEY:?}" \
+            --json "{\"idempotencyKey\":\"programgen:after-pr:$PR_NUMBER\"}" \
+            "${EON_PROGRAMGEN_WEBHOOK_URL:?}" | jq -e '.ok and .triggered == 1'
