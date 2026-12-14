@@ -421,10 +421,9 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 	case "file":
 		g.Fgenf(w, "new String(Files.readAllBytes(Paths.get(%v)), StandardCharsets.UTF_8)", expr.Args[0])
 	case "filebase64":
-		g.Fgenf(w, "Base64.getEncoder().encodeToString(Files.readAllBytes(Paths.get(%v)))", expr.Args[0])
+		g.Fgenf(w, "fileBase64(%v)", expr.Args[0])
 	case "filebase64sha256":
-		// Assuming the existence of the following helper method
-		g.Fgenf(w, "computeFileBase64Sha256(%v)", expr.Args[0])
+		g.Fgenf(w, "fileBase64Sha256(%v)", expr.Args[0])
 	case pcl.Invoke:
 		fullyQualifiedType, funcName := g.functionImportDef(expr.Args[0])
 		if !g.emittedTypeImportSymbols.Has(fullyQualifiedType) {
@@ -517,7 +516,7 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 	case "range":
 		g.genRange(w, expr, false)
 	case "readFile":
-		g.Fgenf(w, "Files.readString(Paths.get(%v))", expr.Args[0])
+		g.Fgenf(w, "readFile(%v)", expr.Args[0])
 	case "readDir":
 		g.Fgenf(w, "readDir(%.v)", expr.Args[0])
 	case "secret":

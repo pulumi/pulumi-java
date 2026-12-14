@@ -941,6 +941,12 @@ func (g *generator) genPreamble(w io.Writer, nodes []pcl.Node) {
 			functionImports.Add("static com.pulumi.codegen.internal.Serialization.*")
 		case "readDir":
 			functionImports.Add("static com.pulumi.codegen.internal.Files.readDir")
+		case "readFile":
+			functionImports.Add("static com.pulumi.codegen.internal.Files.readFile")
+		case "filebase64":
+			functionImports.Add("static com.pulumi.codegen.internal.Files.fileBase64")
+		case "filebase64sha256":
+			functionImports.Add("static com.pulumi.codegen.internal.Files.fileBase64Sha256")
 		case "sha1":
 			functionImports.Add("static com.pulumi.codegen.internal.Strings.computeSHA1")
 		case "fileAsset":
@@ -983,8 +989,7 @@ func (g *generator) genPreamble(w io.Writer, nodes []pcl.Node) {
 	if containsFunctionCall("toBase64", nodes) ||
 		containsFunctionCall("fromBase64", nodes) ||
 		containsFunctionCall("base64encode", nodes) ||
-		containsFunctionCall("base64decode", nodes) ||
-		containsFunctionCall("filebase64", nodes) {
+		containsFunctionCall("base64decode", nodes) {
 		g.genImport(w, "java.util.Base64")
 	}
 

@@ -1185,7 +1185,10 @@ public final class com/pulumi/bootstrap/internal/PulumiPluginParameterization {
 
 public class com/pulumi/codegen/internal/Files {
 	public fun <init> ()V
+	public static fun fileBase64 (Ljava/lang/String;)Ljava/lang/String;
+	public static fun fileBase64Sha256 (Ljava/lang/String;)Ljava/lang/String;
 	public static fun readDir (Ljava/lang/String;)Ljava/util/List;
+	public static fun readFile (Ljava/lang/String;)Ljava/lang/String;
 }
 
 public class com/pulumi/codegen/internal/KeyedValue {
