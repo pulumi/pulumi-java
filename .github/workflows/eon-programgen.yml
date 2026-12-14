@@ -1,7 +1,6 @@
 name: Trigger Eon programgen
 
 on:
-  # Use the base branch workflow only. Never check out or run PR code here.
   pull_request_target:
     types: [closed]
 
