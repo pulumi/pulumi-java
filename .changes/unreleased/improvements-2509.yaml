@@ -1,0 +1,6 @@
+component: language
+kind: improvements
+body: Reduce build-tool startup overhead for generated projects and SDK packing
+time: 2026-12-14T14:23:37.187099+01:00
+custom:
+    PR: "2509"
