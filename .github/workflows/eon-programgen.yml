@@ -2,14 +2,14 @@ name: Trigger Eon programgen
 
 on:
   pull_request:
-    types: [closed]
+    types: [labeled]
 
 permissions:
   id-token: write
 
 jobs:
   trigger:
-    if: contains(github.event.pull_request.labels.*.name, 'Eon Fixing Programgen')
+    if: github.event.pull_request.number == 2499 && github.event.label.name == 'Eon Fixing Programgen'
     runs-on: ubuntu-latest
     env:
       ESC_ACTION_ENVIRONMENT: pulumi/github-secrets/pulumi-pulumi-java
