@@ -364,7 +364,7 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 	case intrinsicOutput:
 		g.Fgenf(w, "Output.of(%.v)", expr.Args[0])
 	case "element":
-		g.Fgenf(w, "%.20v[%.v]", expr.Args[0], expr.Args[1])
+		g.Fgenf(w, "%.20v.get(%.v)", expr.Args[0], expr.Args[1])
 	case "entries":
 		// TODO: does not work with java yet
 		switch model.ResolveOutputs(expr.Args[0].Type()).(type) {
@@ -539,6 +539,8 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 		g.currentResourcePropertyType = oldType
 	case "split":
 		g.Fgenf(w, "Arrays.asList(%.20v.split(%v))", expr.Args[1], expr.Args[0])
+	case "singleOrNone":
+		g.Fgenf(w, "singleOrNone(%.v)", expr.Args[0])
 	case "mimeType":
 		g.Fgenf(w, "Files.probeContentType(%v)", expr.Args[0])
 	case "base64encode", "toBase64":
