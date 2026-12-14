@@ -207,7 +207,6 @@ var expectedFailures = map[string]string{
 	"l2-builtin-object":                      "compilation error: illegal start of expression",
 	"l3-range":                               "compilation error: KeyedValue.of() expects Iterable, got String",
 	"l1-builtin-list":                        "compilation error: array indexing on String",
-	"l1-builtin-require-pulumi-version":      "requirePulumiVersion method not found on DeploymentInstance",
 	"l2-resource-name-type":                  "TODO: call pulumiResourceName/pulumiResourceType not implemented",
 	"l2-resource-any":                        "compilation error: any-typed property generates a multi-argument .value() call",                       //nolint:lll
 	"l2-config-default-from-invoke":          "compilation error: .result() called on Output<MyInvokeResult> without applyValue",                     //nolint:lll
