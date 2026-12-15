@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: Wrap any-typed list properties in a list value in Java programgen
+time: 2026-12-15T19:00:09.370841324Z
+custom:
+    PR: "2531"
