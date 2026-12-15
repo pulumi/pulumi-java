@@ -1,6 +1,0 @@
-component: codegen
-kind: bug-fixes
-body: Support the replaceWith resource option in Java programgen
-time: 2026-12-15T15:11:58.875607239Z
-custom:
-    PR: "2527"
