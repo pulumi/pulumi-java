@@ -211,7 +211,6 @@ var expectedFailures = map[string]string{
 	"l2-primitive-ref-optional":              "compilation error: illegal start of expression in generated program",                                  //nolint:lll
 	"l2-provider-config-enum":                "enum-typed provider output not round-tripped as resource input (theEnum missing from state)",          //nolint:lll
 	"l2-resource-schema-secret":              "stack outputs from schema-secret properties are not marked secret (topLevelElided/topLevelNotElided)", //nolint:lll
-	"l2-resource-option-replace-with":        "replaceWith method not found on CustomResourceOptions.Builder",
 	"l2-resource-option-alias":               "noParent method not found on Alias.Builder",
 	"l3-splat":                               "compilation error",
 	"l2-snake-names":                         "compilation error",
