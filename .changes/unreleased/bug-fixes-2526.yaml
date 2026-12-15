@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: Support the toJSON builtin on values containing outputs in Java programgen
+time: 2026-12-15T12:37:06.342514373Z
+custom:
+    PR: "2526"
