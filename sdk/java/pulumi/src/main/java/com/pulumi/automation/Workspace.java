@@ -420,7 +420,7 @@ public abstract class Workspace implements AutoCloseable {
      * @throws AutomationException if there was an issue removing the stack
      */
     public void removeStack(String stackName, StackRemoveOptions options) throws AutomationException {
-        if (options != null && options != StackRemoveOptions.Empty) {
+        if (options != null && (options.force() || options.preserveConfig() || options.removeBackups())) {
             throw new UnsupportedOperationException(
                 "StackRemoveOptions are not supported in this workspace implementation");
         }

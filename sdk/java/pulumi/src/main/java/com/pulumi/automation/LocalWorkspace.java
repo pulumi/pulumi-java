@@ -711,8 +711,9 @@ public final class LocalWorkspace extends Workspace {
                 args.add("--preserve-config");
             }
             if (options.removeBackups()) {
-                if (!supportsCommand(Version.of(3, 188))) {
-                    throw new IllegalStateException(
+                var version = cmd.version();
+                if (version != null && !version.isHigherThanOrEquivalentTo(Version.of(3, 188))) {
+                    throw new AutomationException(
                         "The Pulumi CLI version does not support removeBackups. Please update the Pulumi CLI.");
                 }
                 args.add("--remove-backups");
@@ -1131,13 +1132,5 @@ public final class LocalWorkspace extends Workspace {
     @FunctionalInterface
     private interface WorkspaceStackFactory {
         WorkspaceStack create(String name, Workspace workspace) throws AutomationException;
-    }
-
-    private boolean supportsCommand(Version minVersion) {
-        var version = cmd.version();
-        if (version == null) {
-            version = Version.of(3, 0);
-        }
-        return version.isHigherThanOrEquivalentTo(minVersion);
     }
 }
