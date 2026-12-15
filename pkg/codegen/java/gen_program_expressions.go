@@ -510,7 +510,14 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 							}
 
 							g.genIndent(w)
-							g.Fgenf(w, "    .%s(%.v)", key, item.Value)
+							if key == "dependsOn" {
+								saved := g.currentResourcePropertyType
+								g.currentResourcePropertyType = &schema.ArrayType{ElementType: schema.AnyType}
+								g.Fgenf(w, "    .%s(%.v)", key, item.Value)
+								g.currentResourcePropertyType = saved
+							} else {
+								g.Fgenf(w, "    .%s(%.v)", key, item.Value)
+							}
 							g.genNewline(w)
 						}
 
