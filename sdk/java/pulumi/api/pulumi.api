@@ -1221,6 +1221,12 @@ public class com/pulumi/codegen/internal/Lists {
 	public static fun singleOrNone (Ljava/util/List;)Ljava/lang/Object;
 }
 
+public class com/pulumi/codegen/internal/Maps {
+	public fun <init> ()V
+	public static fun entries (Ljava/util/Map;)Ljava/util/List;
+	public static fun lookup (Ljava/util/Map;Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/Object;
+}
+
 public class com/pulumi/codegen/internal/Serialization {
 	public fun <init> ()V
 	public static fun jsonArray ([Ljava/lang/Object;)[Ljava/lang/Object;

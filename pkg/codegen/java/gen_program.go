@@ -228,6 +228,17 @@ func collectObjectLiteralTypes(nodes []pcl.Node) map[*model.ObjectType]bool {
 					result[objType] = true
 				}
 			}
+			if call, ok := x.(*model.FunctionCallExpression); ok && call.Name == entriesBuiltin && len(call.Args) == 1 {
+				switch model.ResolveOutputs(call.Args[0].Type()).(type) {
+				case *model.ListType, *model.TupleType:
+				default:
+					if list, ok := model.ResolveOutputs(call.Type()).(*model.ListType); ok {
+						if elem, ok := list.ElementType.(*model.ObjectType); ok {
+							result[elem] = true
+						}
+					}
+				}
+			}
 			return x, nil
 		})
 		contract.Assertf(len(diags) == 0, "unexpected diagnostics: %v", diags)
@@ -991,6 +1002,14 @@ func (g *generator) genPreamble(w io.Writer, nodes []pcl.Node) {
 			functionImports.Add("static com.pulumi.codegen.internal.Strings.computeSHA1")
 		case "singleOrNone":
 			functionImports.Add("static com.pulumi.codegen.internal.Lists.singleOrNone")
+		case entriesBuiltin:
+			switch model.ResolveOutputs(call.Args[0].Type()).(type) {
+			case *model.ListType, *model.TupleType:
+			default:
+				functionImports.Add("static com.pulumi.codegen.internal.Maps.entries")
+			}
+		case "lookup":
+			functionImports.Add("static com.pulumi.codegen.internal.Maps.lookup")
 		case "fileAsset":
 			functionImports.Add("com.pulumi.asset.FileAsset")
 		case "fileArchive":

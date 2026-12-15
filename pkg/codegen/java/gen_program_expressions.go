@@ -421,19 +421,19 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 		g.Fgenf(w, "Output.of(%.v)", expr.Args[0])
 	case "element":
 		g.Fgenf(w, "%.20v.get(%.v)", expr.Args[0], expr.Args[1])
-	case "entries":
-		// TODO: does not work with java yet
+	case entriesBuiltin:
 		switch model.ResolveOutputs(expr.Args[0].Type()).(type) {
 		case *model.ListType, *model.TupleType:
+			// TODO: does not work with java yet
 			if call, ok := expr.Args[0].(*model.FunctionCallExpression); ok && call.Name == "range" {
 				g.genRange(w, call, true)
 				return
 			}
 			g.Fgenf(w, "%.20v.Select((v, k)", expr.Args[0])
-		case *model.MapType, *model.ObjectType:
-			g.genNYI(w, "MapOrObjectEntries")
+			g.Fgenf(w, " => new { Key = k, Value = v })")
+		default:
+			g.Fgenf(w, "entries(%.v)", expr.Args[0])
 		}
-		g.Fgenf(w, " => new { Key = k, Value = v })")
 	case "fileArchive":
 		isTemplate, templateParts := isTemplatePathString(expr.Args[0])
 		if isTemplate {
@@ -568,7 +568,7 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 			g.Fgenf(w, "%.20v.size()", expr.Args[0])
 		}
 	case "lookup":
-		g.Fgenf(w, "%v[%v]", expr.Args[0], expr.Args[1])
+		g.Fgenf(w, "lookup(%.v, %.v, %.v)", expr.Args[0], expr.Args[1], expr.Args[2])
 	case "range":
 		g.genRange(w, expr, false)
 	case "readFile":
@@ -705,7 +705,8 @@ func (g *generator) genJSON(w io.Writer, expr model.Expression) {
 }
 
 func (g *generator) GenIndexExpression(w io.Writer, expr *model.IndexExpression) {
-	if g.isMapLikeType(unwrapOptional(model.ResolveOutputs(expr.Collection.Type()))) {
+	_, objectLiteral := expr.Collection.(*model.ObjectConsExpression)
+	if objectLiteral || g.isMapLikeType(unwrapOptional(model.ResolveOutputs(expr.Collection.Type()))) {
 		g.Fgenf(w, "%v.get(%v)", expr.Collection, expr.Key)
 		return
 	}
