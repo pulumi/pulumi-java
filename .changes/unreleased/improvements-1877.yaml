@@ -1,6 +1,6 @@
 component: sdk
 kind: improvements
-body: Add StackRemoveOptions to Automation API with force, preserveConfig, and removeBackups options.
+body: Add StackRemoveOptions to Automation API with force, preserveConfig, and removeBackups options
 time: 2026-12-14T16:19:24.725937+01:00
 custom:
     PR: "1877"
