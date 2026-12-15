@@ -228,7 +228,7 @@ func collectObjectLiteralTypes(nodes []pcl.Node) map[*model.ObjectType]bool {
 					result[objType] = true
 				}
 			}
-			if call, ok := x.(*model.FunctionCallExpression); ok && call.Name == "entries" && len(call.Args) == 1 {
+			if call, ok := x.(*model.FunctionCallExpression); ok && call.Name == entriesBuiltin && len(call.Args) == 1 {
 				switch model.ResolveOutputs(call.Args[0].Type()).(type) {
 				case *model.ListType, *model.TupleType:
 				default:
@@ -1002,7 +1002,7 @@ func (g *generator) genPreamble(w io.Writer, nodes []pcl.Node) {
 			functionImports.Add("static com.pulumi.codegen.internal.Strings.computeSHA1")
 		case "singleOrNone":
 			functionImports.Add("static com.pulumi.codegen.internal.Lists.singleOrNone")
-		case "entries":
+		case entriesBuiltin:
 			switch model.ResolveOutputs(call.Args[0].Type()).(type) {
 			case *model.ListType, *model.TupleType:
 			default:

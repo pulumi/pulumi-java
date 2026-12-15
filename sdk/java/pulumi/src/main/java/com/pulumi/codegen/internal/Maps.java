@@ -23,8 +23,4 @@ public class Maps {
     public static <V> V lookup(Map<String, ?> map, String key, V defaultValue) {
         return map.containsKey(key) ? (V) map.get(key) : defaultValue;
     }
-
-    public static Object lookup(Map<String, ?> map, String key) {
-        return map.get(key);
-    }
 }

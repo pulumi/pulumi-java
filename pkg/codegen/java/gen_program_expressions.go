@@ -421,7 +421,7 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 		g.Fgenf(w, "Output.of(%.v)", expr.Args[0])
 	case "element":
 		g.Fgenf(w, "%.20v.get(%.v)", expr.Args[0], expr.Args[1])
-	case "entries":
+	case entriesBuiltin:
 		switch model.ResolveOutputs(expr.Args[0].Type()).(type) {
 		case *model.ListType, *model.TupleType:
 			// TODO: does not work with java yet
@@ -568,11 +568,7 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 			g.Fgenf(w, "%.20v.size()", expr.Args[0])
 		}
 	case "lookup":
-		if len(expr.Args) == 3 {
-			g.Fgenf(w, "lookup(%.v, %.v, %.v)", expr.Args[0], expr.Args[1], expr.Args[2])
-		} else {
-			g.Fgenf(w, "lookup(%.v, %.v)", expr.Args[0], expr.Args[1])
-		}
+		g.Fgenf(w, "lookup(%.v, %.v, %.v)", expr.Args[0], expr.Args[1], expr.Args[2])
 	case "range":
 		g.genRange(w, expr, false)
 	case "readFile":

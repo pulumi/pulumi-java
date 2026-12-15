@@ -6,4 +6,6 @@ const (
 	// intrinsicOutput is the name of the intrinsic to convert tasks to Pulumi outputs.
 	//nolint:varcheck,deadcode
 	intrinsicOutput = "__output"
+
+	entriesBuiltin = "entries"
 )
