@@ -276,7 +276,6 @@ var expectedFailures = map[string]string{
 
 	"l2-resource-read-depends-on": "read resource not implemented, the res declaration is dropped from the generated program (added in 3.264)", //nolint:lll
 
-	"l1-builtin-range":                        "range intrinsic not implemented in programgen, outputs are unclosed \"TODO: Range\" string literals (added in 3.265)",         //nolint:lll
 	"l2-failed-create-continue-on-error-read": "read resource not implemented, the res and res_prop_dep declarations are dropped from the generated program (added in 3.265)", //nolint:lll
 
 	"l2-invoke-per-value-deps": "SDK does not negotiate OutputValues on invoke, so invoke results depend on every argument instead of per value (added in 3.268)", //nolint:lll

@@ -224,7 +224,16 @@ func traversesResource(expr model.Expression) bool {
 }
 
 func (g *generator) genRange(w io.Writer, call *model.FunctionCallExpression, entries bool) {
-	g.genNYI(w, "Range %.v %.v", call, entries)
+	if entries {
+		g.genNYI(w, "Range %.v %.v", call, entries)
+		return
+	}
+	if len(call.Args) == 1 {
+		g.Fgenf(w, "IntStream.range(0, %v)", call.Args[0])
+	} else {
+		g.Fgenf(w, "IntStream.range(%v, %v)", call.Args[0], call.Args[1])
+	}
+	g.Fgen(w, ".boxed().collect(Collectors.toList())")
 }
 
 // checks whether an expression is a template string making up a path
