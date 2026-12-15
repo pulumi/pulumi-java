@@ -202,7 +202,6 @@ var expectedFailures = map[string]string{
 	"provider-replacement-trigger-component": "https://github.com/pulumi/pulumi-java/issues/2007",
 	"provider-depends-on-component":          "https://github.com/pulumi/pulumi-java/issues/2023",
 	"provider-ignore-changes-component":      "https://github.com/pulumi/pulumi-java/issues/2024",
-	"l1-builtin-object":                      "compilation error: illegal start of expression",
 	"l2-builtin-object":                      "compilation error: illegal start of expression",
 	"l3-range":                               "compilation error: KeyedValue.of() expects Iterable, got String",
 	"l2-resource-name-type":                  "TODO: call pulumiResourceName/pulumiResourceType not implemented",
