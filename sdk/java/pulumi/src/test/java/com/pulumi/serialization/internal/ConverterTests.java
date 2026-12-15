@@ -494,13 +494,13 @@ class ConverterTests {
     class InternalPropertyTest {
 
         @Test
-        public void ignoreInternalProperty() {
+        public void doubleUnderscoreKeysInMapAreKept() {
             var deserializer = new Deserializer(log);
             var converter = new Converter(log, deserializer);
             var value = Value.newBuilder().setStructValue(
                     Struct.newBuilder()
                             .putFields("a", Value.newBuilder().setStringValue("b").build())
-                            .putFields("__defaults", Value.newBuilder().setBoolValue(true).build())
+                            .putFields("__type", Value.newBuilder().setStringValue("c").build())
                             .build()
             ).build();
             var shape = TypeShape.builder(ImmutableMap.class)
@@ -511,10 +511,38 @@ class ConverterTests {
             assertThat(data.isKnown()).isTrue();
             @SuppressWarnings("unchecked")
             ImmutableMap<String, String> map = (ImmutableMap<String, String>) data.getValueNullable();
-            assertThat(map).isNotNull();
-            assertThat(map).containsKey("a");
-            assertThat(map.get("a")).isEqualTo("b");
-            assertThat(map).doesNotContainKey("__defaults");
+            assertThat(map)
+                    .as("'__'-prefixed keys are user data and must survive deserialization")
+                    .containsExactlyInAnyOrderEntriesOf(ImmutableMap.of("a", "b", "__type", "c"));
+        }
+
+        @Test
+        public void doubleUnderscoreKeysInNestedStructsAreKept() {
+            var deserializer = new Deserializer(log);
+            var descriptor = Value.newBuilder().setStructValue(
+                    Struct.newBuilder()
+                            .putFields("__type", Value.newBuilder().setStringValue("PermissionDescriptorAllow").build())
+                            .putFields("permissions", Value.newBuilder().setListValue(
+                                    ListValue.newBuilder()
+                                            .addValues(Value.newBuilder().setStringValue("stack:read").build())
+                            ).build())
+                            .build()
+            ).build();
+            var value = Value.newBuilder().setStructValue(
+                    Struct.newBuilder()
+                            .putFields("permissions", descriptor)
+                            .build()
+            ).build();
+            var data = deserializer.deserialize(value);
+            assertThat(data.isKnown()).isTrue();
+            assertThat(data.getValueNullable())
+                    .as("a '__type' discriminator inside a nested struct must be kept")
+                    .isEqualTo(ImmutableMap.of(
+                            "permissions", ImmutableMap.of(
+                                    "__type", "PermissionDescriptorAllow",
+                                    "permissions", ImmutableList.of("stack:read")
+                            )
+                    ));
         }
     }
 

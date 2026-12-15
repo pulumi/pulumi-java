@@ -185,14 +185,6 @@ public class Deserializer {
                 var key = entry.getKey();
                 var element = entry.getValue();
 
-                // Unilaterally skip properties considered internal by the Pulumi engine.
-                // These don't actually contribute to the exposed shape of the object, do
-                // not need to be passed back to the engine, and often will not match the
-                // expected type we are deserializing into.
-                if (key.startsWith("__")) {
-                    continue;
-                }
-
                 var elementData = deserialize(element);
                 // Unknown values will be unwrapped at this point to a 'null'.
                 // To keep track of unknown values we aggregate here, before we skip the 'null' value.
