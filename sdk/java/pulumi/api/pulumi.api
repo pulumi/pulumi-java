@@ -272,6 +272,7 @@ public final class com/pulumi/automation/LocalWorkspace : com/pulumi/automation/
 	public fun removeEnvironment (Ljava/lang/String;Ljava/lang/String;)V
 	public fun removePlugin (Lcom/pulumi/automation/PluginRemoveOptions;)V
 	public fun removeStack (Ljava/lang/String;)V
+	public fun removeStack (Ljava/lang/String;Lcom/pulumi/automation/StackRemoveOptions;)V
 	public fun removeTag (Ljava/lang/String;Ljava/lang/String;)V
 	public fun saveProjectSettings (Lcom/pulumi/automation/ProjectSettings;)V
 	public fun saveStackSettings (Ljava/lang/String;Lcom/pulumi/automation/StackSettings;)V
@@ -724,6 +725,21 @@ public class com/pulumi/automation/StackNotFoundException : com/pulumi/automatio
 	public fun <init> (Lcom/pulumi/automation/CommandResult;)V
 }
 
+public final class com/pulumi/automation/StackRemoveOptions {
+	public static final field Empty Lcom/pulumi/automation/StackRemoveOptions;
+	public static fun builder ()Lcom/pulumi/automation/StackRemoveOptions$Builder;
+	public fun force ()Z
+	public fun preserveConfig ()Z
+	public fun removeBackups ()Z
+}
+
+public class com/pulumi/automation/StackRemoveOptions$Builder {
+	public fun build ()Lcom/pulumi/automation/StackRemoveOptions;
+	public fun force (Z)Lcom/pulumi/automation/StackRemoveOptions$Builder;
+	public fun preserveConfig (Z)Lcom/pulumi/automation/StackRemoveOptions$Builder;
+	public fun removeBackups (Z)Lcom/pulumi/automation/StackRemoveOptions$Builder;
+}
+
 public class com/pulumi/automation/StackSettings {
 	public static fun builder ()Lcom/pulumi/automation/StackSettings$Builder;
 	public fun config ()Ljava/util/Map;
@@ -935,6 +951,7 @@ public abstract class com/pulumi/automation/Workspace : java/lang/AutoCloseable 
 	public abstract fun removeEnvironment (Ljava/lang/String;Ljava/lang/String;)V
 	public abstract fun removePlugin (Lcom/pulumi/automation/PluginRemoveOptions;)V
 	public abstract fun removeStack (Ljava/lang/String;)V
+	public fun removeStack (Ljava/lang/String;Lcom/pulumi/automation/StackRemoveOptions;)V
 	public abstract fun removeTag (Ljava/lang/String;Ljava/lang/String;)V
 	public abstract fun saveProjectSettings (Lcom/pulumi/automation/ProjectSettings;)V
 	public abstract fun saveStackSettings (Ljava/lang/String;Lcom/pulumi/automation/StackSettings;)V

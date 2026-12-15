@@ -689,7 +689,37 @@ public final class LocalWorkspace extends Workspace {
      */
     @Override
     public void removeStack(String stackName) throws AutomationException {
-        var args = List.of("stack", "rm", "--yes", Objects.requireNonNull(stackName));
+        removeStack(stackName, StackRemoveOptions.Empty);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public void removeStack(String stackName, StackRemoveOptions options) throws AutomationException {
+        var args = new ArrayList<String>();
+        args.add("stack");
+        args.add("rm");
+        args.add("--yes");
+        args.add(Objects.requireNonNull(stackName));
+
+        if (options != null) {
+            if (options.force()) {
+                args.add("--force");
+            }
+            if (options.preserveConfig()) {
+                args.add("--preserve-config");
+            }
+            if (options.removeBackups()) {
+                var version = cmd.version();
+                if (version != null && !version.isHigherThanOrEquivalentTo(Version.of(3, 188))) {
+                    throw new AutomationException(
+                        "The Pulumi CLI version does not support removeBackups. Please update the Pulumi CLI.");
+                }
+                args.add("--remove-backups");
+            }
+        }
+
         runCommand(args);
     }
 
