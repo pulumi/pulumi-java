@@ -643,6 +643,10 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 			g.Fgenf(w, "Math.%s(%v, ", expr.Name, arg)
 		}
 		g.Fgenf(w, "%v%s", args[last], strings.Repeat(")", last))
+	case "pulumiResourceName":
+		g.Fgenf(w, "%.v.pulumiResourceName()", expr.Args[0])
+	case "pulumiResourceType":
+		g.Fgenf(w, "%.v.pulumiResourceType()", expr.Args[0])
 	case "stack":
 		g.Fgen(w, "Deployment.getInstance().getStackName()")
 	case "project":
