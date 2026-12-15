@@ -1190,9 +1190,9 @@ func (g *generator) resourceArgsTypeName(r *pcl.Resource) string {
 // Returns the expression that should be emitted for a resource's "name" parameter given its base name
 func makeResourceName(baseName string, suffix string) string {
 	if suffix == "" {
-		return fmt.Sprintf(`"%s"`, baseName)
+		return escapedJavaString(baseName).String()
 	}
-	return fmt.Sprintf(`"%s-"`, baseName) + " + " + suffix
+	return escapedJavaString(baseName+"-").String() + " + " + suffix
 }
 
 func (g *generator) findFunctionSchema(token model.Expression) (*schema.Function, bool) {
@@ -1572,7 +1572,7 @@ func (g *generator) genResource(w io.Writer, resource *pcl.Resource) {
 			g.Indented(func() {
 				// register each resource
 				g.Fgenf(w, "%s", g.Indent)
-				instantiate(makeResourceName(resource.Name(), "i"))
+				instantiate(makeResourceName(resource.LogicalName(), "i"))
 				g.Fgenf(w, ";\n\n")
 			})
 			g.Fgenf(w, "%s\n}\n", g.Indent)
@@ -1598,7 +1598,7 @@ func (g *generator) genResource(w io.Writer, resource *pcl.Resource) {
 							g.Indented(func() {
 								suffix := "range.key()"
 								g.Fgenf(w, "%svar resource = ", g.Indent)
-								instantiate(makeResourceName(resource.Name(), suffix))
+								instantiate(makeResourceName(resource.LogicalName(), suffix))
 								g.Fgenf(w, ";\n\n")
 								g.Fgenf(w, "%sresources.add(resource);\n", g.Indent)
 							})
@@ -1623,7 +1623,7 @@ func (g *generator) genResource(w io.Writer, resource *pcl.Resource) {
 			g.Indented(func() {
 				suffix := "range.key()"
 				g.Fgenf(w, "%s", g.Indent)
-				instantiate(makeResourceName(resource.Name(), suffix))
+				instantiate(makeResourceName(resource.LogicalName(), suffix))
 				g.Fgenf(w, ";\n")
 			})
 			g.Fgenf(w, "%s}\n\n", g.Indent)
@@ -1633,7 +1633,7 @@ func (g *generator) genResource(w io.Writer, resource *pcl.Resource) {
 		// generate single resource
 		g.Fgenf(w, "%svar %s = ", g.Indent, variableName)
 		suffix := ""
-		instantiate(makeResourceName(resource.Name(), suffix))
+		instantiate(makeResourceName(resource.LogicalName(), suffix))
 		g.Fgenf(w, ";\n\n")
 	}
 
@@ -1754,7 +1754,7 @@ func (g *generator) genOutputAssignment(w io.Writer, outputVariable *pcl.OutputV
 		targetType = model.NewOutputType(targetType)
 	}
 	rewrittenOutVar := g.lowerExpression(outputVariable.Value, targetType)
-	g.Fgenf(w, "ctx.export(%s, %v);", escapedJavaString(outputVariable.Name()), rewrittenOutVar)
+	g.Fgenf(w, "ctx.export(%s, %v);", escapedJavaString(outputVariable.LogicalName()), rewrittenOutVar)
 	g.genNewline(w)
 }
 

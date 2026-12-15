@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: Respect __logicalName on resources and outputs in Java programgen
+time: 2026-12-15T23:08:41.298652719Z
+custom:
+    PR: "2534"
