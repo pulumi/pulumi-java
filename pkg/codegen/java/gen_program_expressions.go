@@ -1232,20 +1232,27 @@ func (g *generator) GenTupleConsExpression(w io.Writer, expr *model.TupleConsExp
 		}
 	}
 
+	wrapInList := true
+	if g.currentResourcePropertyType != nil {
+		if _, isArray := codegen.UnwrapType(g.currentResourcePropertyType).(*schema.ArrayType); isArray {
+			wrapInList = false
+		}
+	}
+
 	closeList := func() {
-		if g.currentResourcePropertyType == nil {
+		if wrapInList {
 			g.Fgen(w, ")")
 		}
 	}
 
-	if g.currentResourcePropertyType == nil {
+	if wrapInList {
 		// Arrays.asList() is used instead of List.of() because List.of() does not permit null elements.
 		// Elements may be null at runtime even if not literal nulls (e.g. variables).
 		g.Fgen(w, "Arrays.asList(")
 	}
 
 	nullCast := "(Object) null"
-	if g.currentResourcePropertyType == nil {
+	if wrapInList {
 		if elementType := tupleElementTypeName(expr); elementType != "" {
 			nullCast = "(" + elementType + ") null"
 		}
