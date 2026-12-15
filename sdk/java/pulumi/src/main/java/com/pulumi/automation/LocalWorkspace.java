@@ -665,13 +665,14 @@ public final class LocalWorkspace extends Workspace {
         var args = new ArrayList<String>();
         args.add("stack");
         args.add("init");
-        args.add(Objects.requireNonNull(stackName));
 
         if (this.secretsProvider != null && !this.secretsProvider.isBlank()) {
             args.add("--secrets-provider");
             args.add(this.secretsProvider);
         }
 
+        args.add("--");
+        args.add(Objects.requireNonNull(stackName));
         runCommand(args);
     }
 
@@ -701,7 +702,6 @@ public final class LocalWorkspace extends Workspace {
         args.add("stack");
         args.add("rm");
         args.add("--yes");
-        args.add(Objects.requireNonNull(stackName));
 
         if (options != null) {
             if (options.force()) {
@@ -720,6 +720,8 @@ public final class LocalWorkspace extends Workspace {
             }
         }
 
+        args.add("--");
+        args.add(Objects.requireNonNull(stackName));
         runCommand(args);
     }
 
@@ -785,6 +787,7 @@ public final class LocalWorkspace extends Workspace {
         args.add("--stack");
         args.add(Objects.requireNonNull(stackName));
         args.add("--yes");
+        args.add("--");
         args.addAll(Objects.requireNonNull(environments));
         runCommand(args);
     }
@@ -794,8 +797,8 @@ public final class LocalWorkspace extends Workspace {
      */
     @Override
     public void removeEnvironment(String stackName, String environment) throws AutomationException {
-        var args = List.of("config", "env", "rm", Objects.requireNonNull(environment), "--stack",
-                Objects.requireNonNull(stackName), "--yes");
+        var args = List.of("config", "env", "rm", "--stack", Objects.requireNonNull(stackName), "--yes",
+                "--", Objects.requireNonNull(environment));
         runCommand(args);
     }
 
@@ -804,8 +807,8 @@ public final class LocalWorkspace extends Workspace {
      */
     @Override
     public String getTag(String stackName, String key) throws AutomationException {
-        var args = List.of("stack", "tag", "get", Objects.requireNonNull(key), "--stack",
-                Objects.requireNonNull(stackName));
+        var args = List.of("stack", "tag", "get", "--stack", Objects.requireNonNull(stackName),
+                "--", Objects.requireNonNull(key));
         var result = runCommand(args);
         return result.standardOutput().trim();
     }
@@ -815,8 +818,8 @@ public final class LocalWorkspace extends Workspace {
      */
     @Override
     public void setTag(String stackName, String key, String value) throws AutomationException {
-        var args = List.of("stack", "tag", "set", Objects.requireNonNull(key), Objects.requireNonNull(value), "--stack",
-                Objects.requireNonNull(stackName));
+        var args = List.of("stack", "tag", "set", "--stack", Objects.requireNonNull(stackName),
+                "--", Objects.requireNonNull(key), Objects.requireNonNull(value));
         runCommand(args);
     }
 
@@ -825,8 +828,8 @@ public final class LocalWorkspace extends Workspace {
      */
     @Override
     public void removeTag(String stackName, String key) throws AutomationException {
-        var args = List.of("stack", "tag", "rm", Objects.requireNonNull(key), "--stack",
-                Objects.requireNonNull(stackName));
+        var args = List.of("stack", "tag", "rm", "--stack", Objects.requireNonNull(stackName),
+                "--", Objects.requireNonNull(key));
         runCommand(args);
     }
 
@@ -854,10 +857,11 @@ public final class LocalWorkspace extends Workspace {
         if (path) {
             args.add("--path");
         }
-        args.add(Objects.requireNonNull(key));
         args.add("--json");
         args.add("--stack");
         args.add(Objects.requireNonNull(stackName));
+        args.add("--");
+        args.add(Objects.requireNonNull(key));
         var result = runCommand(args);
 
         return serializer.deserializeJson(result.standardOutput(), ConfigValue.class);
@@ -889,7 +893,6 @@ public final class LocalWorkspace extends Workspace {
         if (path) {
             args.add("--path");
         }
-        args.add(Objects.requireNonNull(key));
         Objects.requireNonNull(value);
         var secretArg = value.isSecret() ? "--secret" : "--plaintext";
         args.add(secretArg);
@@ -897,6 +900,7 @@ public final class LocalWorkspace extends Workspace {
         args.add(Objects.requireNonNull(stackName));
         args.add("--non-interactive");
         args.add("--");
+        args.add(Objects.requireNonNull(key));
         args.add(value.value());
         runCommand(args);
     }
@@ -934,12 +938,13 @@ public final class LocalWorkspace extends Workspace {
         var args = new ArrayList<String>();
         args.add("config");
         args.add("rm");
-        args.add(Objects.requireNonNull(key));
         args.add("--stack");
         args.add(Objects.requireNonNull(stackName));
         if (path) {
             args.add("--path");
         }
+        args.add("--");
+        args.add(Objects.requireNonNull(key));
         runCommand(args);
     }
 
@@ -956,6 +961,7 @@ public final class LocalWorkspace extends Workspace {
         if (path) {
             args.add("--path");
         }
+        args.add("--");
         args.addAll(Objects.requireNonNull(keys));
         runCommand(args);
     }
@@ -980,11 +986,6 @@ public final class LocalWorkspace extends Workspace {
         args.add("install");
 
         var kind = options != null ? options.kind() : PluginKind.RESOURCE;
-        args.add(kind.toString().toLowerCase());
-
-        args.add(Objects.requireNonNull(name));
-        args.add(Objects.requireNonNull(version));
-
         if (options != null) {
             if (options.isExactVersion()) {
                 args.add("--exact");
@@ -997,6 +998,10 @@ public final class LocalWorkspace extends Workspace {
             }
         }
 
+        args.add("--");
+        args.add(kind.toString().toLowerCase());
+        args.add(Objects.requireNonNull(name));
+        args.add(Objects.requireNonNull(version));
         runCommand(args);
     }
 
@@ -1008,6 +1013,8 @@ public final class LocalWorkspace extends Workspace {
         var args = new ArrayList<String>();
         args.add("plugin");
         args.add("rm");
+        args.add("--yes");
+        args.add("--");
 
         var kind = options != null ? options.kind() : PluginKind.RESOURCE;
         args.add(kind.toString().toLowerCase());
@@ -1023,8 +1030,6 @@ public final class LocalWorkspace extends Workspace {
                 args.add(versionRange);
             }
         }
-
-        args.add("--yes");
 
         runCommand(args);
     }
@@ -1082,7 +1087,7 @@ public final class LocalWorkspace extends Workspace {
     public void changeSecretsProvider(String stackName, String newSecretsProvider,
             @Nullable SecretsProviderOptions options) throws AutomationException {
         var args = List.of("stack", "change-secrets-provider", "--stack", Objects.requireNonNull(stackName),
-                Objects.requireNonNull(newSecretsProvider));
+                "--", Objects.requireNonNull(newSecretsProvider));
         var builder = CommandRunOptions.builder();
 
         if (newSecretsProvider.equals("passphrase")) {

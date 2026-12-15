@@ -34,10 +34,35 @@ import java.util.function.Predicate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 @ExtendWith(LocalBackendExtension.class)
 @SuppressWarnings("try")
 public class LocalWorkspaceTest {
+    @Test
+    void commandFlagsPrecedePositionals() {
+        var args = List.of("--cwd", "project", "preview", "--message", "--", "--", "--non-interactive");
+
+        assertThat(LocalPulumiCommand.pulumiArgs(args, "events.json")).containsExactly(
+                "--non-interactive", "--event-log=events.json", "--cwd", "project", "preview",
+                "--message", "--", "--", "--non-interactive");
+    }
+
+    @Test
+    void stateCommandsDelimitResourceUrns() throws Exception {
+        var workspace = mock(Workspace.class);
+        try (var stack = WorkspaceStack.select("test", workspace)) {
+            stack.state().delete("--", true);
+            stack.state().unprotect("--");
+
+            verify(workspace).runCommand(
+                    List.of("state", "delete", "--force", "--stack", "test", "--", "--"), CommandRunOptions.Empty);
+            verify(workspace).runCommand(
+                    List.of("state", "unprotect", "--stack", "test", "--", "--"), CommandRunOptions.Empty);
+        }
+    }
+
     private static String normalizeConfigKey(String key, String projectName) {
         var parts = key.split(":");
         if (parts.length < 2)

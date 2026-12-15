@@ -906,10 +906,19 @@ public final class WorkspaceStack implements AutoCloseable {
     }
 
     CommandResult runCommand(List<String> args, CommandRunOptions options) throws AutomationException {
+        return runCommand(args, options, List.of());
+    }
+
+    CommandResult runCommand(List<String> args, CommandRunOptions options, List<String> positionals)
+            throws AutomationException {
         var newArgs = new ArrayList<String>(args);
         newArgs.add("--stack");
         newArgs.add(this.name);
-        return workspace.runCommand(args, options);
+        if (!positionals.isEmpty()) {
+            newArgs.add("--");
+            newArgs.addAll(positionals);
+        }
+        return workspace.runCommand(newArgs, options);
     }
 
     @Override

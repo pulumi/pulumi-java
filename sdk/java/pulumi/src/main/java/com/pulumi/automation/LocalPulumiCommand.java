@@ -281,20 +281,18 @@ public class LocalPulumiCommand implements PulumiCommand {
     }
 
     static List<String> pulumiArgs(List<String> args, String eventLogLocation) {
-        var result = new ArrayList<String>(args);
+        var result = new ArrayList<String>();
 
         // all commands should be run in non-interactive mode.
         // this causes commands to fail rather than prompting for input (and thus
         // hanging indefinitely)
-        if (!result.contains("--non-interactive")) {
-            result.add("--non-interactive");
-        }
+        result.add("--non-interactive");
 
         if (eventLogLocation != null) {
-            result.add("--event-log");
-            result.add(eventLogLocation);
+            result.add("--event-log=" + eventLogLocation);
         }
 
+        result.addAll(args);
         return result;
     }
 
