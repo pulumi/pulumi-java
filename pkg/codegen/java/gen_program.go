@@ -54,6 +54,10 @@ type generator struct {
 	// variables, emitted after the stack method closes. Order is preserved so
 	// generated code is stable.
 	objectConfigs []objectConfigClass
+	// Object types of inline object literals (`{ ... }`) that are emitted as
+	// `java.util.Map`. Attribute access on these must lower to `.get("key")`
+	// rather than the `.attr()` getters used for schema and config POJOs.
+	objectLiteralTypes map[*model.ObjectType]bool
 }
 
 // objectConfigClass captures everything needed to emit a synthesized nested
@@ -196,6 +200,26 @@ func containsStringLengthCall(nodes []pcl.Node) bool {
 	return found
 }
 
+// collectObjectLiteralTypes gathers the object types of inline object literals
+// (`{ ... }`) that programgen emits as `java.util.Map`. These are the literals
+// generated without a schema object-type context, identifiable by their lack of
+// schema annotations; schema-typed literals are emitted as typed builders.
+func collectObjectLiteralTypes(nodes []pcl.Node) map[*model.ObjectType]bool {
+	result := map[*model.ObjectType]bool{}
+	for _, node := range nodes {
+		diags := node.VisitExpressions(model.IdentityVisitor, func(x model.Expression) (model.Expression, hcl.Diagnostics) {
+			if obj, ok := x.(*model.ObjectConsExpression); ok {
+				if objType, ok := obj.Type().(*model.ObjectType); ok && len(objType.Annotations) == 0 {
+					result[objType] = true
+				}
+			}
+			return x, nil
+		})
+		contract.Assertf(len(diags) == 0, "unexpected diagnostics: %v", diags)
+	}
+	return result
+}
+
 func GenerateProgram(program *pcl.Program) (map[string][]byte, hcl.Diagnostics, error) {
 	pcl.MapProvidersAsResources(program)
 	// Linearize the nodes into an order appropriate for procedural code generation.
@@ -217,6 +241,7 @@ func GenerateProgram(program *pcl.Program) (map[string][]byte, hcl.Diagnostics, 
 		program:                  program,
 		functionInvokes:          map[string]*schema.Function{},
 		emittedTypeImportSymbols: codegen.NewStringSet(),
+		objectLiteralTypes:       collectObjectLiteralTypes(nodes),
 	}
 
 	g.Formatter = format.NewFormatter(g)

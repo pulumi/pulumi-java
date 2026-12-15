@@ -644,7 +644,7 @@ func (g *generator) genJSON(w io.Writer, expr model.Expression) {
 }
 
 func (g *generator) GenIndexExpression(w io.Writer, expr *model.IndexExpression) {
-	if isMapLikeType(unwrapOptional(model.ResolveOutputs(expr.Collection.Type()))) {
+	if g.isMapLikeType(unwrapOptional(model.ResolveOutputs(expr.Collection.Type()))) {
 		g.Fgenf(w, "%v.get(%v)", expr.Collection, expr.Key)
 		return
 	}
@@ -1009,7 +1009,7 @@ func (g *generator) genRelativeTraversal(w io.Writer, traversal hcl.Traversal,
 
 		switch key.Type() {
 		case cty.String:
-			if isMapLikeType(sourceType) {
+			if g.isMapLikeType(sourceType) {
 				g.Fgenf(w, ".get(%s)", escapedJavaString(key.AsString()))
 			} else {
 				// Match the getter names the SDK generator emits, which escape Java keywords (default -> default_).
@@ -1029,12 +1029,17 @@ func (g *generator) genRelativeTraversal(w io.Writer, traversal hcl.Traversal,
 }
 
 // isMapLikeType reports whether attribute access on this PCL type should lower
-// to `.get("key")`. `*model.ObjectType` keeps generated `.attr()` getters —
-// `object(...)` configs are synthesized as POJOs and `range`-style synthetic
-// objects already use method accessors. Callers must unwrap optionals first.
-func isMapLikeType(t model.Type) bool {
+// to `.get("key")`. Most `*model.ObjectType` values keep generated `.attr()`
+// getters — `object(...)` configs are synthesized as POJOs and `range`-style
+// synthetic objects already use method accessors — but inline object literals
+// are emitted as `java.util.Map`, so attribute access on those uses `.get()`.
+// Callers must unwrap optionals first.
+func (g *generator) isMapLikeType(t model.Type) bool {
 	if _, ok := t.(*model.MapType); ok {
 		return true
+	}
+	if objType, ok := t.(*model.ObjectType); ok {
+		return g.objectLiteralTypes[objType]
 	}
 	return t == model.DynamicType
 }
