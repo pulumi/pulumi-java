@@ -47,13 +47,12 @@ public final class WorkspaceStackState {
         var args = new ArrayList<String>();
         args.add("state");
         args.add("delete");
-        args.add(Objects.requireNonNull(urn));
 
         if (force) {
             args.add("--force");
         }
 
-        workspaceStack.runCommand(args);
+        workspaceStack.runCommand(args, CommandRunOptions.Empty, List.of(Objects.requireNonNull(urn)));
     }
 
     /**
@@ -64,8 +63,8 @@ public final class WorkspaceStackState {
      * @throws AutomationException if an error occurs
      */
     public void unprotect(String urn) throws AutomationException {
-        var args = List.of("state", "unprotect", Objects.requireNonNull(urn));
-        workspaceStack.runCommand(args);
+        var args = List.of("state", "unprotect");
+        workspaceStack.runCommand(args, CommandRunOptions.Empty, List.of(Objects.requireNonNull(urn)));
     }
 
     /**

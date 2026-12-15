@@ -1,0 +1,6 @@
+component: sdk
+kind: bug-fixes
+body: Fix Java Automation API handling of positional arguments that begin with a dash
+time: 2026-12-15T11:59:28.624356+01:00
+custom:
+    PR: "2524"
