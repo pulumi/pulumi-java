@@ -218,7 +218,6 @@ var expectedFailures = map[string]string{
 	"l3-for-resource":                        "compilation error",
 	"l2-logical-name":                        "compilation error",
 	"l3-deferred-outputs":                    "missing expected dependency simple",
-	"l1-builtin-to-json":                     "compilation error",
 	"l2-invoke-dependencies":                 "invokes with arguments depending on resources pending creation are not deferred", //nolint:lll
 	"l2-invoke-depends-on-component":         "invokes depending on remote components pending creation are not deferred",        //nolint:lll
 	"l2-target-up-skipped-create-output":     "NullPointerException applying the output of a resource skipped via --target",     //nolint:lll

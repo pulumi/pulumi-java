@@ -1211,6 +1211,7 @@ public class com/pulumi/codegen/internal/Serialization {
 	public static fun jsonProperty (Ljava/lang/String;Ljava/lang/Object;)Ljava/util/Map$Entry;
 	public static fun serializeJson (Ljava/lang/Object;)Ljava/lang/String;
 	public static fun serializeJson (Ljava/util/Map;)Ljava/lang/String;
+	public static fun serializeJsonAwaitingOutputs (Ljava/lang/Object;)Lcom/pulumi/core/Output;
 }
 
 public class com/pulumi/codegen/internal/Strings {

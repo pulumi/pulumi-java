@@ -604,8 +604,13 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 	case "base64decode", "fromBase64":
 		g.Fgenf(w, "new String(Base64.getDecoder().decode(%v), StandardCharsets.UTF_8)", expr.Args[0])
 	case "toJSON":
-		// Assumes SerializeJson is part of the SDK
-		g.Fgen(w, "serializeJson(")
+		// Assumes SerializeJson is part of the SDK. When the argument contains outputs, use the
+		// output-aware variant, which resolves nested outputs and propagates their secretness.
+		serializeFn := "serializeJson"
+		if model.ContainsOutputs(expr.Args[0].Type()) {
+			serializeFn = "serializeJsonAwaitingOutputs"
+		}
+		g.Fgenf(w, "%s(", serializeFn)
 		g.genNewline(w)
 		g.Indented(func() {
 			g.genIndent(w)
