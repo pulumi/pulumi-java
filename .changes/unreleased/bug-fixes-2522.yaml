@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: Fix Java programgen generating invalid code when indexing into inline object literals
+time: 2026-12-15T00:04:51.864034924Z
+custom:
+    PR: "2522"
