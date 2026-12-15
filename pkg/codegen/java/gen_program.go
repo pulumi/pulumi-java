@@ -57,7 +57,8 @@ type generator struct {
 	// Object types of inline object literals (`{ ... }`) that are emitted as
 	// `java.util.Map`. Attribute access on these must lower to `.get("key")`
 	// rather than the `.attr()` getters used for schema and config POJOs.
-	objectLiteralTypes map[*model.ObjectType]bool
+	objectLiteralTypes       map[*model.ObjectType]bool
+	forVariableSubstitutions map[string]string
 }
 
 // objectConfigClass captures everything needed to emit a synthesized nested
@@ -183,6 +184,20 @@ func hasIterableResources(nodes []pcl.Node) bool {
 
 func containsRangeExpr(nodes []pcl.Node) bool {
 	return hasIterableResources(nodes) || containsFunctionCall("readDir", nodes)
+}
+
+func containsForExpression(nodes []pcl.Node) bool {
+	found := false
+	for _, node := range nodes {
+		diags := node.VisitExpressions(model.IdentityVisitor, func(x model.Expression) (model.Expression, hcl.Diagnostics) {
+			if _, ok := x.(*model.ForExpression); ok {
+				found = true
+			}
+			return x, nil
+		})
+		contract.Assertf(len(diags) == 0, "unexpected diagnostics: %v", diags)
+	}
+	return found
 }
 
 // containsStringLengthCall reports whether the program calls PCL's length() on a string.
@@ -1013,7 +1028,7 @@ func (g *generator) genPreamble(w io.Writer, nodes []pcl.Node) {
 		g.genImport(w, "com.pulumi.codegen.internal.Strings")
 	}
 
-	if containsFunctionCall("range", nodes) {
+	if containsFunctionCall("range", nodes) || containsForExpression(nodes) {
 		g.genImport(w, "java.util.stream.Collectors")
 		g.genImport(w, "java.util.stream.IntStream")
 	}

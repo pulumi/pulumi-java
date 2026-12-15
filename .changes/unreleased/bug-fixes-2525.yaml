@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: Support for-expressions in Java programgen
+time: 2026-12-15T11:17:56.338540666Z
+custom:
+    PR: "2525"

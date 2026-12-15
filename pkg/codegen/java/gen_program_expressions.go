@@ -174,8 +174,55 @@ func (g *generator) GenConditionalExpression(w io.Writer, expr *model.Conditiona
 	g.Fgenf(w, "%.4o ? %.4v : %.4v", expr.Condition, expr.TrueResult, expr.FalseResult)
 }
 
-func (g *generator) GenForExpression(w io.Writer, _ *model.ForExpression) {
-	g.genNYI(w, "ForExpression") // TODO
+func (g *generator) GenForExpression(w io.Writer, expr *model.ForExpression) {
+	collectionIsMap := false
+	switch expr.Collection.Type().(type) {
+	case *model.MapType, *model.ObjectType:
+		collectionIsMap = true
+	}
+
+	var collBuf strings.Builder
+	g.Fgenf(&collBuf, "%.20v", expr.Collection)
+	collection := collBuf.String()
+
+	substitutions := map[string]string{}
+	for name, subst := range g.forVariableSubstitutions {
+		substitutions[name] = subst
+	}
+
+	var param string
+	switch {
+	case collectionIsMap:
+		param = "entry"
+		if expr.KeyVariable != nil {
+			substitutions[expr.KeyVariable.Name] = param + ".getKey()"
+		}
+		substitutions[expr.ValueVariable.Name] = param + ".getValue()"
+		g.Fgenf(w, "%s.entrySet().stream().sorted(Map.Entry.comparingByKey())", collection)
+	case expr.KeyVariable != nil:
+		param = names.MakeValidIdentifier(expr.KeyVariable.Name)
+		delete(substitutions, expr.KeyVariable.Name)
+		substitutions[expr.ValueVariable.Name] = fmt.Sprintf("%s.get(%s)", collection, param)
+		g.Fgenf(w, "IntStream.range(0, %s.size()).boxed()", collection)
+	default:
+		param = names.MakeValidIdentifier(expr.ValueVariable.Name)
+		delete(substitutions, expr.ValueVariable.Name)
+		g.Fgenf(w, "%s.stream()", collection)
+	}
+
+	prev := g.forVariableSubstitutions
+	g.forVariableSubstitutions = substitutions
+	defer func() { g.forVariableSubstitutions = prev }()
+
+	if expr.Condition != nil {
+		g.Fgenf(w, ".filter(%s -> %.v)", param, expr.Condition)
+	}
+
+	if expr.Key != nil {
+		g.Fgenf(w, ".collect(Collectors.toMap(%s -> %.v, %s -> %.v))", param, expr.Key, param, expr.Value)
+	} else {
+		g.Fgenf(w, ".map(%s -> %.v).collect(Collectors.toList())", param, expr.Value)
+	}
 }
 
 func (g *generator) genApply(w io.Writer, expr *model.FunctionCallExpression) {
@@ -1095,6 +1142,10 @@ func (g *generator) GenRelativeTraversalExpression(w io.Writer, expr *model.Rela
 }
 
 func (g *generator) GenScopeTraversalExpression(w io.Writer, expr *model.ScopeTraversalExpression) {
+	if subst, ok := g.forVariableSubstitutions[expr.RootName]; ok {
+		g.genRelativeTraversal(w, expr.Traversal.SimpleSplit().Rel, expr.Parts, subst)
+		return
+	}
 	rootName := names.MakeValidIdentifier(expr.RootName)
 	g.genRelativeTraversal(w, expr.Traversal.SimpleSplit().Rel, expr.Parts, rootName)
 }
