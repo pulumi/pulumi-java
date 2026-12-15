@@ -1329,6 +1329,15 @@ func (g *generator) genCustomResourceOptions(w io.Writer, resource *pcl.Resource
 			g.genNewline(w)
 		}
 
+		genVarargsList := func(option string, expr model.Expression) {
+			g.genIndent(w)
+			saved := g.currentResourcePropertyType
+			g.currentResourcePropertyType = &schema.ArrayType{ElementType: schema.AnyType}
+			g.Fgenf(w, "."+option+"(%v)", expr)
+			g.currentResourcePropertyType = saved
+			g.genNewline(w)
+		}
+
 		g.genNewline(w)
 		if resource.Options.Provider != nil {
 			g.genIndent(w)
@@ -1356,14 +1365,10 @@ func (g *generator) genCustomResourceOptions(w io.Writer, resource *pcl.Resource
 			g.genNewline(w)
 		}
 		if resource.Options.DependsOn != nil {
-			g.genIndent(w)
-			g.Fgenf(w, ".dependsOn(%v)", resource.Options.DependsOn)
-			g.genNewline(w)
+			genVarargsList("dependsOn", resource.Options.DependsOn)
 		}
 		if resource.Options.ReplaceWith != nil {
-			g.genIndent(w)
-			g.Fgenf(w, ".replaceWith(%v)", resource.Options.ReplaceWith)
-			g.genNewline(w)
+			genVarargsList("replaceWith", resource.Options.ReplaceWith)
 		}
 		if resource.Options.ReplacementTrigger != nil {
 			g.genIndent(w)

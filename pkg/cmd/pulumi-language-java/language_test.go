@@ -205,7 +205,6 @@ var expectedFailures = map[string]string{
 	"l2-builtin-object":                      "compilation error: illegal start of expression",
 	"l3-range":                               "compilation error: KeyedValue.of() expects Iterable, got String",
 	"l2-resource-name-type":                  "TODO: call pulumiResourceName/pulumiResourceType not implemented",
-	"l2-resource-any":                        "compilation error: any-typed property generates a multi-argument .value() call",                       //nolint:lll
 	"l2-config-default-from-invoke":          "compilation error: .result() called on Output<MyInvokeResult> without applyValue",                     //nolint:lll
 	"l2-primitive-ref-optional":              "compilation error: illegal start of expression in generated program",                                  //nolint:lll
 	"l2-provider-config-enum":                "enum-typed provider output not round-tripped as resource input (theEnum missing from state)",          //nolint:lll
