@@ -1013,6 +1013,11 @@ func (g *generator) genPreamble(w io.Writer, nodes []pcl.Node) {
 		g.genImport(w, "com.pulumi.codegen.internal.Strings")
 	}
 
+	if containsFunctionCall("range", nodes) {
+		g.genImport(w, "java.util.stream.Collectors")
+		g.genImport(w, "java.util.stream.IntStream")
+	}
+
 	if containsFunctionCall("toBase64", nodes) ||
 		containsFunctionCall("fromBase64", nodes) ||
 		containsFunctionCall("base64encode", nodes) ||

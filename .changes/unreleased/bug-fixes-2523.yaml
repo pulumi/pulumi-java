@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: Support the `range` builtin in Java programgen
+time: 2026-12-15T09:58:56.786052855Z
+custom:
+    PR: "2523"
