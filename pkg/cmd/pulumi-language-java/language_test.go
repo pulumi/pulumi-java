@@ -234,7 +234,6 @@ var expectedFailures = map[string]string{
 
 	"l2-resource-primitive-conversions":  "Failure after updating to 3.232",
 	"l3-component-primitive-conversions": "Failure after updating to 3.232",
-	"l2-name-conflicts":                  "Failure after updating to 3.232",
 	"l3-component-nested":                "Failure after updating to 3.232",
 	"l2-id-type":                         "Failure after updating to 3.232",
 	"l2-index-mod":                       "Failure after updating to 3.232",
