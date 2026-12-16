@@ -1034,6 +1034,8 @@ func (g *generator) genPreamble(w io.Writer, nodes []pcl.Node) {
 			functionImports.Add("com.pulumi.asset.RemoteAsset")
 		case "assetArchive":
 			functionImports.Add("com.pulumi.asset.AssetArchive")
+		case "remoteArchive":
+			functionImports.Add("com.pulumi.asset.RemoteArchive")
 		case pcl.Invoke:
 			hasInvokeOptions := len(call.Args) == 3
 			if hasInvokeOptions {
