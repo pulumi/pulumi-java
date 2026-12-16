@@ -15,7 +15,7 @@ import javax.annotation.Nullable;
 
 public final class Variant7Args extends com.pulumi.resources.ResourceArgs {
 
-    public static final Variant7Args Empty = new Variant7Args();
+    public static final Variant7Args Empty = builder().build();
 
     @Import(name="discriminantKind", required=true)
     private Output<String> discriminantKind;

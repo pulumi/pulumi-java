@@ -14,7 +14,7 @@ import javax.annotation.Nullable;
 
 public final class FuncWithConstInputArgs extends com.pulumi.resources.InvokeArgs {
 
-    public static final FuncWithConstInputArgs Empty = new FuncWithConstInputArgs();
+    public static final FuncWithConstInputArgs Empty = builder().build();
 
     @Import(name="plainInput")
     private @Nullable Output<String> plainInput;

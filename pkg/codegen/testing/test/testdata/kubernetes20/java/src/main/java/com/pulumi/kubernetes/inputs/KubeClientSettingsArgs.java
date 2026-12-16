@@ -18,7 +18,7 @@ import javax.annotation.Nullable;
  */
 public final class KubeClientSettingsArgs extends com.pulumi.resources.ResourceArgs {
 
-    public static final KubeClientSettingsArgs Empty = new KubeClientSettingsArgs();
+    public static final KubeClientSettingsArgs Empty = builder().build();
 
     /**
      * Maximum time in seconds to wait before cancelling a HTTP request to the Kubernetes server. Default value is 32.

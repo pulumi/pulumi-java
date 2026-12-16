@@ -16,7 +16,7 @@ import java.util.Objects;
 
 public final class ResourceArgs extends com.pulumi.resources.ResourceArgs {
 
-    public static final ResourceArgs Empty = new ResourceArgs();
+    public static final ResourceArgs Empty = builder().build();
 
     @Import(name="count", required=true)
     private Output<Integer> count;

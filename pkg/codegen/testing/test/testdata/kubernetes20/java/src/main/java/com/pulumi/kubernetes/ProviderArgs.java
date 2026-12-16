@@ -15,7 +15,7 @@ import javax.annotation.Nullable;
 
 public final class ProviderArgs extends com.pulumi.resources.ResourceArgs {
 
-    public static final ProviderArgs Empty = new ProviderArgs();
+    public static final ProviderArgs Empty = builder().build();
 
     /**
      * Options for tuning the Kubernetes client used by a Provider.

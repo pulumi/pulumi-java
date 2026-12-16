@@ -13,7 +13,7 @@ import javax.annotation.Nullable;
 
 public final class InvokeWithDefaultPlainArgs extends com.pulumi.resources.InvokeArgs {
 
-    public static final InvokeWithDefaultPlainArgs Empty = new InvokeWithDefaultPlainArgs();
+    public static final InvokeWithDefaultPlainArgs Empty = builder().build();
 
     @Import(name="value")
     private @Nullable String value;

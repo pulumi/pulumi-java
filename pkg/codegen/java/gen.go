@@ -517,6 +517,19 @@ type plainType struct {
 	args                  bool
 }
 
+func emptyMaterializesDefaults(properties []*schema.Property) bool {
+	hasDefault := false
+	for _, prop := range properties {
+		if prop.IsRequired() && prop.DefaultValue == nil && prop.ConstValue == nil {
+			return false
+		}
+		if prop.DefaultValue != nil || prop.ConstValue != nil {
+			hasDefault = true
+		}
+	}
+	return hasDefault
+}
+
 type propJavadocOptions struct {
 	indent    string
 	isSetter  bool
@@ -666,7 +679,11 @@ func (pt *plainType) genInputType(ctx *classFileContext) error {
 
 	fprintf(w, "public final class %s extends %s {\n", pt.name, pt.baseClass)
 	fprintf(w, "\n")
-	fprintf(w, "    public static final %s Empty = new %s();\n", pt.name, pt.name)
+	if emptyMaterializesDefaults(pt.properties) {
+		fprintf(w, "    public static final %s Empty = builder().build();\n", pt.name)
+	} else {
+		fprintf(w, "    public static final %s Empty = new %s();\n", pt.name, pt.name)
+	}
 	fprintf(w, "\n")
 
 	// Declare each input property.

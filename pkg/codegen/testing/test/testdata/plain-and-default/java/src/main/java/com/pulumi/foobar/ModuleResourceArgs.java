@@ -18,7 +18,7 @@ import javax.annotation.Nullable;
 
 public final class ModuleResourceArgs extends com.pulumi.resources.ResourceArgs {
 
-    public static final ModuleResourceArgs Empty = new ModuleResourceArgs();
+    public static final ModuleResourceArgs Empty = builder().build();
 
     @Import(name="optionalBool")
     private @Nullable Output<Boolean> optionalBool;

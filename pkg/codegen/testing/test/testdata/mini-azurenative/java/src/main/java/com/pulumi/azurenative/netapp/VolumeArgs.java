@@ -15,7 +15,7 @@ import javax.annotation.Nullable;
 
 public final class VolumeArgs extends com.pulumi.resources.ResourceArgs {
 
-    public static final VolumeArgs Empty = new VolumeArgs();
+    public static final VolumeArgs Empty = builder().build();
 
     @Import(name="throughputMibps")
     private @Nullable Output<Double> throughputMibps;
