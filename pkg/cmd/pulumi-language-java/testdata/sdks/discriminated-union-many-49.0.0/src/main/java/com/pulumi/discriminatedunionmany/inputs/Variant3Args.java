@@ -16,7 +16,7 @@ import javax.annotation.Nullable;
 
 public final class Variant3Args extends com.pulumi.resources.ResourceArgs {
 
-    public static final Variant3Args Empty = new Variant3Args();
+    public static final Variant3Args Empty = builder().build();
 
     @Import(name="count")
     private @Nullable Output<Integer> count;
