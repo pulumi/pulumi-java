@@ -213,7 +213,6 @@ var expectedFailures = map[string]string{
 	"l2-raw-string-bytes":                    "SDK does not implement accepts_byte_string/ByteString sig for non-UTF8 strings (added in v3.255.0)",        //nolint:lll
 	"l3-component-invoke":                    "local PCL components not generated; missing expected dependency multi-argument-invoke (added in v3.255.0)", //nolint:lll
 	"l3-for":                                 "ForExpression not implemented",
-	"l2-resource-config-objects":             "compilation error: type mismatch in config object arguments",
 	"l2-resource-config-primitives":          "compilation error: type mismatch in config primitive arguments",
 	"l3-rewrite-conversions":                 "expected 5 resources in snapshot but only got 2",
 	"l2-resource-optional":                   "compilation error: syntax errors in generated code",
