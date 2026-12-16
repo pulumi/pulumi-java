@@ -13,7 +13,7 @@ import javax.annotation.Nullable;
 
 public final class FuncWithConstInputPlainArgs extends com.pulumi.resources.InvokeArgs {
 
-    public static final FuncWithConstInputPlainArgs Empty = new FuncWithConstInputPlainArgs();
+    public static final FuncWithConstInputPlainArgs Empty = builder().build();
 
     @Import(name="plainInput")
     private @Nullable String plainInput;

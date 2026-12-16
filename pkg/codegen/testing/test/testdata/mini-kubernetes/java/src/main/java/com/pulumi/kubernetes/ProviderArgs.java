@@ -15,7 +15,7 @@ import javax.annotation.Nullable;
 
 public final class ProviderArgs extends com.pulumi.resources.ResourceArgs {
 
-    public static final ProviderArgs Empty = new ProviderArgs();
+    public static final ProviderArgs Empty = builder().build();
 
     /**
      * If present, the name of the kubeconfig cluster to use.

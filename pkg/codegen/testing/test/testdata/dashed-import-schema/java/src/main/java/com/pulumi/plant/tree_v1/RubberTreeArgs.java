@@ -21,7 +21,7 @@ import javax.annotation.Nullable;
 
 public final class RubberTreeArgs extends com.pulumi.resources.ResourceArgs {
 
-    public static final RubberTreeArgs Empty = new RubberTreeArgs();
+    public static final RubberTreeArgs Empty = builder().build();
 
     @Import(name="container")
     private @Nullable Output<ContainerArgs> container;

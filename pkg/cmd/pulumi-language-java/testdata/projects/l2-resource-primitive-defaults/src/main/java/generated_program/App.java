@@ -25,7 +25,7 @@ public class App {
             .string("hello")
             .build());
 
-        var resDefaulted = new Resource("resDefaulted", ResourceArgs.builder().build());
+        var resDefaulted = new Resource("resDefaulted");
 
     }
 }

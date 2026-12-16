@@ -17,7 +17,7 @@ import javax.annotation.Nullable;
 
 public final class ConfigMapArgs extends com.pulumi.resources.ResourceArgs {
 
-    public static final ConfigMapArgs Empty = new ConfigMapArgs();
+    public static final ConfigMapArgs Empty = builder().build();
 
     /**
      * APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources

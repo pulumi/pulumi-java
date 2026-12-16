@@ -19,7 +19,7 @@ import javax.annotation.Nullable;
  */
 public final class KubeClientSettingsArgs extends com.pulumi.resources.ResourceArgs {
 
-    public static final KubeClientSettingsArgs Empty = new KubeClientSettingsArgs();
+    public static final KubeClientSettingsArgs Empty = builder().build();
 
     /**
      * Maximum burst for throttle. Default value is 10.

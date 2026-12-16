@@ -16,7 +16,7 @@ import javax.annotation.Nullable;
 
 public final class RubberTreeState extends com.pulumi.resources.ResourceArgs {
 
-    public static final RubberTreeState Empty = new RubberTreeState();
+    public static final RubberTreeState Empty = builder().build();
 
     @Import(name="farm")
     private @Nullable Output<Either<Farm,String>> farm;

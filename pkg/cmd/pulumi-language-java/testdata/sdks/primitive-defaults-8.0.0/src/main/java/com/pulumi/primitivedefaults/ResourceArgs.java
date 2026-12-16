@@ -17,7 +17,7 @@ import javax.annotation.Nullable;
 
 public final class ResourceArgs extends com.pulumi.resources.ResourceArgs {
 
-    public static final ResourceArgs Empty = new ResourceArgs();
+    public static final ResourceArgs Empty = builder().build();
 
     @Import(name="boolean")
     private @Nullable Output<Boolean> boolean_;

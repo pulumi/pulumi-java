@@ -1,6 +1,6 @@
 component: codegen
 kind: bug-fixes
-body: Fix Java programs not materializing resource schema default values in programgen
+body: Fix generated Java SDKs not applying schema default values for resources and invokes constructed without arguments
 time: 2026-12-16T01:47:13.324722354Z
 custom:
     PR: "2536"
