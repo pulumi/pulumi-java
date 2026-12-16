@@ -218,7 +218,6 @@ var expectedFailures = map[string]string{
 	"l3-component-provider-inheritance":      "compilation error: reference to undefined withProviders variable",
 	"l2-raw-string-bytes":                    "SDK does not implement accepts_byte_string/ByteString sig for non-UTF8 strings (added in v3.255.0)",        //nolint:lll
 	"l3-component-invoke":                    "local PCL components not generated; missing expected dependency multi-argument-invoke (added in v3.255.0)", //nolint:lll
-	"l2-resource-asset-archive":              "compilation error",
 	"l3-for":                                 "ForExpression not implemented",
 	"l2-resource-config-objects":             "compilation error: type mismatch in config object arguments",
 	"l2-resource-config-primitives":          "compilation error: type mismatch in config primitive arguments",
