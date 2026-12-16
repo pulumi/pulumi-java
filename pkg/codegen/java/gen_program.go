@@ -933,6 +933,10 @@ func containsDependsOnInvokeOption(expr model.Expression) bool {
 	return false
 }
 
+var preambleImportMembers = codegen.NewStringSet(
+	"Context", "Pulumi", "Output", "ArrayList", "Arrays", "Map", "File", "Files", "Paths",
+)
+
 // genPreamble generates import statements, main class and stack definition.
 func (g *generator) genPreamble(w io.Writer, nodes []pcl.Node) {
 	javaStringType := "String"
@@ -974,7 +978,7 @@ func (g *generator) genPreamble(w io.Writer, nodes []pcl.Node) {
 	importsWithDuplicateName := codegen.NewStringSet()
 	emittedTypeImportSymbols := codegen.NewStringSet()
 	for _, importDef := range imports {
-		if len(importsByMember[importMember(importDef)]) > 1 {
+		if len(importsByMember[importMember(importDef)]) > 1 || preambleImportMembers.Has(importMember(importDef)) {
 			importsWithDuplicateName.Add(importDef)
 		} else {
 			emittedTypeImportSymbols.Add(importDef)
