@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: Enable the l2-proxy-index conformance test
+time: 2026-12-16T14:00:07.145334725Z
+custom:
+    PR: "2539"
