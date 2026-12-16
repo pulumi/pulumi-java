@@ -1168,7 +1168,7 @@ func (g *generator) GenScopeTraversalExpression(w io.Writer, expr *model.ScopeTr
 }
 
 func (g *generator) GenSplatExpression(w io.Writer, expr *model.SplatExpression) {
-	g.Fgenf(w, "%.20v.stream().map(element -> element%.v).collect(toList())", expr.Source, expr.Each)
+	g.Fgenf(w, "%.20v.stream().map(element -> element%.v).collect(Collectors.toList())", expr.Source, expr.Each)
 }
 
 func (g *generator) GenTemplateJoinExpression(w io.Writer, _ *model.TemplateJoinExpression) {

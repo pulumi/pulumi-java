@@ -209,7 +209,6 @@ var expectedFailures = map[string]string{
 	"l2-provider-config-enum":                "enum-typed provider output not round-tripped as resource input (theEnum missing from state)",          //nolint:lll
 	"l2-resource-schema-secret":              "stack outputs from schema-secret properties are not marked secret (topLevelElided/topLevelNotElided)", //nolint:lll
 	"l2-resource-option-alias":               "noParent method not found on Alias.Builder",
-	"l3-splat":                               "compilation error",
 	"l2-snake-names":                         "compilation error",
 	"l3-for-resource":                        "compilation error",
 	"l3-deferred-outputs":                    "missing expected dependency simple",

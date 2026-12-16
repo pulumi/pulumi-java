@@ -200,6 +200,20 @@ func containsForExpression(nodes []pcl.Node) bool {
 	return found
 }
 
+func containsSplatExpression(nodes []pcl.Node) bool {
+	found := false
+	for _, node := range nodes {
+		diags := node.VisitExpressions(model.IdentityVisitor, func(x model.Expression) (model.Expression, hcl.Diagnostics) {
+			if _, ok := x.(*model.SplatExpression); ok {
+				found = true
+			}
+			return x, nil
+		})
+		contract.Assertf(len(diags) == 0, "unexpected diagnostics: %v", diags)
+	}
+	return found
+}
+
 // containsStringLengthCall reports whether the program calls PCL's length() on a string.
 // We emit Strings.length(...) (a grapheme-cluster counter) for these to match length()
 // semantics in other Pulumi languages.
@@ -1050,6 +1064,8 @@ func (g *generator) genPreamble(w io.Writer, nodes []pcl.Node) {
 	if containsFunctionCall("range", nodes) || containsForExpression(nodes) {
 		g.genImport(w, "java.util.stream.Collectors")
 		g.genImport(w, "java.util.stream.IntStream")
+	} else if containsSplatExpression(nodes) {
+		g.genImport(w, "java.util.stream.Collectors")
 	}
 
 	if containsFunctionCall("toBase64", nodes) ||
