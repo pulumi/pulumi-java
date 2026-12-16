@@ -259,6 +259,10 @@ jobs:
           name: java-sdk
           path: ~/.m2/repository/com/pulumi
       - run: cd pkg && go test -timeout 40m ./...
+        env:
+          # The tests start several short-lived Maven JVMs for each program. The C2 compiler costs these JVMs more
+          # CPU time than it saves.
+          MAVEN_OPTS: -XX:TieredStopAtLevel=1
 
   examples:
     runs-on: ubuntu-latest
