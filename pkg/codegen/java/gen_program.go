@@ -1280,7 +1280,7 @@ func resourceHasMaterializedDefaults(resource *pcl.Resource) bool {
 		return false
 	}
 	for _, prop := range resource.Schema.InputProperties {
-		if prop.DefaultValue != nil || prop.ConstValue != nil {
+		if prop.DefaultValue != nil {
 			return true
 		}
 	}
