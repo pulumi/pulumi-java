@@ -19,8 +19,11 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
@@ -120,8 +123,13 @@ func TestLanguage(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	for _, tt := range tests.Tests {
-		tt := tt
+	shard, shards, err := parseShard(os.Getenv(shardEnvVar))
+	require.NoError(t, err)
+
+	for i, tt := range tests.Tests {
+		if i%shards != shard {
+			continue
+		}
 		t.Run(tt, func(t *testing.T) {
 			t.Parallel()
 
@@ -148,6 +156,34 @@ func TestLanguage(t *testing.T) {
 		close(cancel)
 		assert.NoError(t, <-handle.Done)
 	})
+}
+
+// shardEnvVar names the environment variable that restricts TestLanguage to one shard of the conformance tests. The
+// value has the form "<index>/<count>", with a zero-based index. The shards of one count are disjoint and together
+// cover every conformance test.
+const shardEnvVar = "PULUMI_JAVA_LANGUAGE_TEST_SHARD"
+
+// parseShard parses the value of shardEnvVar. An empty value selects the single shard that holds every test.
+func parseShard(value string) (index, count int, err error) {
+	if value == "" {
+		return 0, 1, nil
+	}
+	indexText, countText, ok := strings.Cut(value, "/")
+	if !ok {
+		return 0, 0, fmt.Errorf("%s=%q: expected <index>/<count>", shardEnvVar, value)
+	}
+	index, err = strconv.Atoi(indexText)
+	if err != nil {
+		return 0, 0, fmt.Errorf("%s=%q: invalid index: %w", shardEnvVar, value, err)
+	}
+	count, err = strconv.Atoi(countText)
+	if err != nil {
+		return 0, 0, fmt.Errorf("%s=%q: invalid count: %w", shardEnvVar, value, err)
+	}
+	if count < 1 || index < 0 || index >= count {
+		return 0, 0, fmt.Errorf("%s=%q: expected 0 <= index < count", shardEnvVar, value)
+	}
+	return index, count, nil
 }
 
 // expectedFailures maps the set of conformance tests we expect to fail to reasons they currently do so, so that we may

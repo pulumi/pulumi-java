@@ -193,12 +193,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: baseline-1, maven_opts: "", args: ""}
-          - {name: baseline-2, maven_opts: "", args: ""}
-          - {name: tiered-1, maven_opts: "-XX:TieredStopAtLevel=1", args: ""}
-          - {name: tiered-2, maven_opts: "-XX:TieredStopAtLevel=1", args: ""}
-          - {name: tiered-parallel8, maven_opts: "-XX:TieredStopAtLevel=1", args: "-parallel 8"}
-          - {name: tiered-m2cache, maven_opts: "-XX:TieredStopAtLevel=1", args: "", m2cache: true}
+          - {name: full-baseline, maven_opts: "", pkgs: "./..."}
+          - {name: full-tiered, maven_opts: "-XX:TieredStopAtLevel=1", pkgs: "./..."}
+          - {name: tiered-m2cache-warm, maven_opts: "-XX:TieredStopAtLevel=1", pkgs: "./cmd/pulumi-language-java/", m2cache: true}
+          - {name: tiered-serial, maven_opts: "-XX:TieredStopAtLevel=1 -XX:+UseSerialGC", pkgs: "./cmd/pulumi-language-java/"}
+          - {name: tiered-shard-0, maven_opts: "-XX:TieredStopAtLevel=1", pkgs: "./cmd/pulumi-language-java/", shard: "0/2"}
+          - {name: tiered-shard-1, maven_opts: "-XX:TieredStopAtLevel=1", pkgs: "./cmd/pulumi-language-java/", shard: "1/2"}
     steps:
       - name: Authenticate with Pulumi Cloud
         id: pulumi-auth
@@ -277,10 +277,11 @@ jobs:
       - name: Run language tests
         env:
           MAVEN_OPTS: ${{ matrix.maven_opts }}
+          PULUMI_JAVA_LANGUAGE_TEST_SHARD: ${{ matrix.shard }}
         run: |
           cd pkg
           status=0
-          go test -timeout 40m -json ${{ matrix.args }} ./cmd/pulumi-language-java/ > "$RUNNER_TEMP/test.json" || status=$?
+          go test -timeout 40m -json ${{ matrix.pkgs }} > "$RUNNER_TEMP/test.json" || status=$?
           echo "== package"
           jq -r 'select(.Test==null and (.Action=="pass" or .Action=="fail")) | [.Package,.Action,.Elapsed]|@tsv' "$RUNNER_TEMP/test.json"
           echo "== counts"
@@ -289,7 +290,7 @@ jobs:
           jq -r 'select(.Test!=null and (.Action=="pass" or .Action=="fail")) | [.Elapsed,.Action,.Test]|@tsv' "$RUNNER_TEMP/test.json" | sort -rn
           echo "== first subtest start"
           jq -r 'select(.Action=="run" or .Action=="cont") | [.Time,.Action,.Test]|@tsv' "$RUNNER_TEMP/test.json" | head -5
-          nproc
+          lscpu | grep -E "Model name|^CPU\(s\)"
           exit $status
 
   examples:
