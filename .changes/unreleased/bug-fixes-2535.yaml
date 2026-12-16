@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: Fix Java programs using splat expressions not compiling in programgen
+time: 2026-12-16T00:10:40.124097549Z
+custom:
+    PR: "2535"
