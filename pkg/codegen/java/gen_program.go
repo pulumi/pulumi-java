@@ -1275,6 +1275,18 @@ func hasCustomResourceOptions(resource *pcl.Resource) bool {
 		resource.Options.Version != nil
 }
 
+func resourceHasMaterializedDefaults(resource *pcl.Resource) bool {
+	if resource.Schema == nil {
+		return false
+	}
+	for _, prop := range resource.Schema.InputProperties {
+		if prop.DefaultValue != nil || prop.ConstValue != nil {
+			return true
+		}
+	}
+	return false
+}
+
 // genResourceOptionsImports generates imports for the `CustomResourceOptions` and `Alias` classes.
 func (g *generator) genResourceOptionsImports(w io.Writer, programNodes []pcl.Node) {
 	customResourceOptions := false
@@ -1547,11 +1559,18 @@ func (g *generator) genResource(w io.Writer, resource *pcl.Resource) {
 
 	instantiate := func(resName string) {
 		resourceProperties := typedResourceProperties(resource)
+		emptyArgs := resourceArgs + ".Empty"
+		if resourceHasMaterializedDefaults(resource) {
+			emptyArgs = resourceArgs + ".builder().build()"
+		}
 		if len(inputs) == 0 && !hasCustomResourceOptions(resource) {
-			g.Fgenf(w, "new %s(%s)", resourceTypeName, resName)
+			if resourceHasMaterializedDefaults(resource) {
+				g.Fgenf(w, "new %s(%s, %s)", resourceTypeName, resName, emptyArgs)
+			} else {
+				g.Fgenf(w, "new %s(%s)", resourceTypeName, resName)
+			}
 		} else if len(inputs) == 0 && hasCustomResourceOptions(resource) {
 			// generate empty resource args in this case
-			emptyArgs := resourceArgs + ".Empty"
 			g.Fgenf(w, "new %s(%s, %s, ", resourceTypeName, resName, emptyArgs)
 			g.genCustomResourceOptions(w, resource)
 			g.Fgen(w, ")")
