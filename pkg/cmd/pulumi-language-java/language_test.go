@@ -233,14 +233,13 @@ var expectedFailures = map[string]string{
 	"l2-reserved-names":                      "compilation error: cannot find symbol variable ElementTypeArgs (added in 3.257)",                                //nolint:lll
 	"l2-resource-hook-panic":                 "update succeeds instead of bailing when an after hook panics (added in 3.257)",                                  //nolint:lll
 
-	"l2-resource-primitive-conversions":      "Failure after updating to 3.232",
-	"l3-component-primitive-conversions":     "Failure after updating to 3.232",
-	"l2-name-conflicts":                      "Failure after updating to 3.232",
-	"l3-component-nested":                    "Failure after updating to 3.232",
-	"l2-id-type":                             "Failure after updating to 3.232",
-	"l2-resource-option-replacement-trigger": "Failure after updating to 3.232",
-	"l2-index-mod":                           "Failure after updating to 3.232",
-	"l2-resource-option-hooks":               "Failure after updating to 3.232",
+	"l2-resource-primitive-conversions":  "Failure after updating to 3.232",
+	"l3-component-primitive-conversions": "Failure after updating to 3.232",
+	"l2-name-conflicts":                  "Failure after updating to 3.232",
+	"l3-component-nested":                "Failure after updating to 3.232",
+	"l2-id-type":                         "Failure after updating to 3.232",
+	"l2-index-mod":                       "Failure after updating to 3.232",
+	"l2-resource-option-hooks":           "Failure after updating to 3.232",
 
 	"l2-resource-read":                "read resource not implemented (added in 3.234)",
 	"l2-component-call-plain":         "plain provider call not implemented (added in 3.234)",
