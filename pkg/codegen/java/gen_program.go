@@ -1590,8 +1590,13 @@ func (g *generator) genResource(w io.Writer, resource *pcl.Resource) {
 		// generate list of resources
 		rangeType := model.ResolveOutputs(resource.Options.Range.Type())
 		rangeExpr := g.lowerExpression(resource.Options.Range, rangeType)
+		isBoolRange := model.InputType(model.BoolType).ConversionFrom(rangeType) == model.SafeConversion
 		isNumericRange := model.InputType(model.NumberType).ConversionFrom(rangeExpr.Type()) != model.NoConversion
-		if isNumericRange {
+		if isBoolRange {
+			g.Fgenf(w, "%svar %s = %.4o ? ", g.Indent, variableName, rangeExpr)
+			instantiate(makeResourceName(resource.LogicalName(), ""))
+			g.Fgenf(w, " : null;\n\n")
+		} else if isNumericRange {
 			// numeric range
 			g.Fgenf(w, "%sfor (var i = 0; i < %.12o; i++) {\n", g.Indent, rangeExpr)
 			g.Indented(func() {

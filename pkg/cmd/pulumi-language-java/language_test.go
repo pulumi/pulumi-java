@@ -213,7 +213,6 @@ var expectedFailures = map[string]string{
 	"l3-component-config-objects":            "missing expected dependency primitive",
 	"l3-component-config-primitives":         "missing expected package primitive-7.0.0",
 	"l3-range-ref":                           "compilation error: bad operand types for binary operator '<'",
-	"l3-range-bool-ref":                      "compilation error: bad operand types for binary operator '<' (added in 3.248)",                                  //nolint:lll
 	"l3-range-list-ref":                      "compilation error: cannot find symbol on ranged resource references (added in 3.248)",                           //nolint:lll
 	"l3-range-map-ref":                       "compilation error: cannot find symbol on ranged resource references (added in 3.248)",                           //nolint:lll
 	"l3-range-invoke-output-traversal":       "compilation error: cannot find symbol on ranged invoke output traversal (added in 3.250)",                       //nolint:lll
