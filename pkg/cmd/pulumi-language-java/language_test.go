@@ -19,8 +19,12 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
@@ -120,8 +124,15 @@ func TestLanguage(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	for _, tt := range tests.Tests {
-		tt := tt
+	shard, shards, err := parseShard(os.Getenv(shardEnvVar))
+	require.NoError(t, err)
+
+	// The engine does not return the tests in a stable order, and each shard must see the same order.
+	names := slices.Sorted(slices.Values(tests.Tests))
+	for i, tt := range names {
+		if i%shards != shard {
+			continue
+		}
 		t.Run(tt, func(t *testing.T) {
 			t.Parallel()
 
@@ -148,6 +159,34 @@ func TestLanguage(t *testing.T) {
 		close(cancel)
 		assert.NoError(t, <-handle.Done)
 	})
+}
+
+// shardEnvVar names the environment variable that restricts TestLanguage to one shard of the conformance tests. The
+// value has the form "<index>/<count>", with a zero-based index. The shards of one count are disjoint and together
+// cover every conformance test.
+const shardEnvVar = "PULUMI_JAVA_LANGUAGE_TEST_SHARD"
+
+// parseShard parses the value of shardEnvVar. An empty value selects the single shard that holds every test.
+func parseShard(value string) (index, count int, err error) {
+	if value == "" {
+		return 0, 1, nil
+	}
+	indexText, countText, ok := strings.Cut(value, "/")
+	if !ok {
+		return 0, 0, fmt.Errorf("%s=%q: expected <index>/<count>", shardEnvVar, value)
+	}
+	index, err = strconv.Atoi(indexText)
+	if err != nil {
+		return 0, 0, fmt.Errorf("%s=%q: invalid index: %w", shardEnvVar, value, err)
+	}
+	count, err = strconv.Atoi(countText)
+	if err != nil {
+		return 0, 0, fmt.Errorf("%s=%q: invalid count: %w", shardEnvVar, value, err)
+	}
+	if count < 1 || index < 0 || index >= count {
+		return 0, 0, fmt.Errorf("%s=%q: expected 0 <= index < count", shardEnvVar, value)
+	}
+	return index, count, nil
 }
 
 // expectedFailures maps the set of conformance tests we expect to fail to reasons they currently do so, so that we may
@@ -272,6 +311,31 @@ var expectedFailures = map[string]string{
 
 	"l1-config-missing": "SDK missing config message omits --secret for secret keys and the --stack argument (added in 3.281)", //nolint:lll
 	"policy-info":       "no policy pack support: policy packs specified but no policy pack directory given (added in 3.281)",  //nolint:lll
+}
+
+func TestParseShard(t *testing.T) {
+	t.Parallel()
+
+	type result struct {
+		index, count int
+		valid        bool
+	}
+	tests := map[string]result{
+		"":      {index: 0, count: 1, valid: true},
+		"0/1":   {index: 0, count: 1, valid: true},
+		"1/2":   {index: 1, count: 2, valid: true},
+		"2/2":   {},
+		"-1/2":  {},
+		"0/0":   {},
+		"1":     {},
+		"a/2":   {},
+		"1/b":   {},
+		"1/2/3": {},
+	}
+	for value, expected := range tests {
+		index, count, err := parseShard(value)
+		assert.Equal(t, expected, result{index: index, count: count, valid: err == nil}, value)
+	}
 }
 
 // runTestingHost boots up a new instance of the language conformance test runner, `pulumi-test-language`, as well as a
