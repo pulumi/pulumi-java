@@ -404,12 +404,27 @@ func (g *generator) genMultiArgumentInvokeArgs(w io.Writer, expr *model.Function
 	}
 }
 
+func convertTargetSchemaType(t model.Type) (schema.Type, bool) {
+	if union, ok := t.(*model.UnionType); ok {
+		var candidates []schema.Type
+		for _, annotation := range union.Annotations {
+			if schemaType, ok := annotation.(schema.Type); ok {
+				candidates = append(candidates, schemaType)
+			}
+		}
+		if len(candidates) > 1 {
+			return &schema.UnionType{ElementTypes: candidates}, true
+		}
+	}
+	return pcl.GetSchemaForType(t)
+}
+
 func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionCallExpression) {
 	switch expr.Name {
 	case pcl.IntrinsicConvert:
 		switch arg := expr.Args[0].(type) {
 		case *model.ObjectConsExpression:
-			if schemaType, ok := pcl.GetSchemaForType(expr.Signature.ReturnType); ok {
+			if schemaType, ok := convertTargetSchemaType(expr.Signature.ReturnType); ok {
 				g.genObjectConsExpression(w, arg, schemaType)
 			} else {
 				g.genObjectConsExpression(w, arg, &schema.MapType{ElementType: schema.StringType})
@@ -971,6 +986,12 @@ func pickTypeFromUnion(union *schema.UnionType, expr *model.ObjectConsExpression
 			if strings.Contains(typeName(unionType), discriminator) {
 				return unionType
 			}
+		}
+	}
+
+	for _, unionType := range union.ElementTypes {
+		if _, isArray := codegen.UnwrapType(unionType).(*schema.ArrayType); !isArray {
+			return unionType
 		}
 	}
 
