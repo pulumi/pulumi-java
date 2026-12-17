@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: Fix splat expressions over optional lists not compiling in generated Java programs
+time: 2026-12-17T14:57:53.165726068Z
+custom:
+    PR: "2557"
