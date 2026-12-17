@@ -1611,9 +1611,7 @@ func (g *generator) genResource(w io.Writer, resource *pcl.Resource) {
 
 		} else {
 			// for each-loop through the elements to creates a resource from each one
-			switch expr := resource.Options.Range.(type) {
-			case *model.ScopeTraversalExpression:
-				traversalExpr := expr
+			if traversalExpr, ok := resource.Options.Range.(*model.ScopeTraversalExpression); ok {
 				if len(traversalExpr.Parts) == 2 {
 					// Meaning here we have {root}.{part} expression which the most common
 					// check whether {root} is actually a variable name that holds the result
@@ -1640,22 +1638,27 @@ func (g *generator) genResource(w io.Writer, resource *pcl.Resource) {
 						g.Fgenf(w, "%s});\n\n", g.Indent)
 						return
 					}
-					// not an async function invoke
-					// wrap into range collection
-					g.Fgenf(w, "%sfor (var range : KeyedValue.of(%.12o)) {\n", g.Indent, rangeExpr)
-				} else {
-					// wrap into range collection
-					g.Fgenf(w, "%sfor (var range : KeyedValue.of(%.12o)) {\n", g.Indent, rangeExpr)
 				}
-			default:
-				// wrap into range collection
-				g.Fgenf(w, "%sfor (var range : KeyedValue.of(%.12o)) {\n", g.Indent, rangeExpr)
 			}
+
+			_, isMapRange := rangeType.(*model.MapType)
+			if isMapRange {
+				g.Fgenf(w, "%sfinal var %s = new java.util.HashMap<String, %s>();\n",
+					g.Indent, variableName, resourceTypeName)
+			}
+			// wrap into range collection
+			g.Fgenf(w, "%sfor (var range : KeyedValue.of(%.12o)) {\n", g.Indent, rangeExpr)
 
 			g.Indented(func() {
 				suffix := "range.key()"
 				g.Fgenf(w, "%s", g.Indent)
-				instantiate(makeResourceName(resource.LogicalName(), suffix))
+				if isMapRange {
+					g.Fgenf(w, "%s.put(range.key(), ", variableName)
+					instantiate(makeResourceName(resource.LogicalName(), suffix))
+					g.Fgen(w, ")")
+				} else {
+					instantiate(makeResourceName(resource.LogicalName(), suffix))
+				}
 				g.Fgenf(w, ";\n")
 			})
 			g.Fgenf(w, "%s}\n\n", g.Indent)

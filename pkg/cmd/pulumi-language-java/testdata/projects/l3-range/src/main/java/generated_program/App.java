@@ -37,10 +37,11 @@ public class App {
                 .build());
         }
 
+        final var mapResource = new java.util.HashMap<String, Target>();
         for (var range : KeyedValue.of(itemMap)) {
-            new Target("mapResource-" + range.key(), TargetArgs.builder()
+            mapResource.put(range.key(), new Target("mapResource-" + range.key(), TargetArgs.builder()
                 .name(String.format("%s=%s", range.key(), range.value()))
-                .build());
+                .build()));
         }
 
         var boolResource = createBool ? new Target("boolResource", TargetArgs.builder()
