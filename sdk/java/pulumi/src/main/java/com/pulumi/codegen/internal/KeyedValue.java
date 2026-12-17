@@ -2,6 +2,7 @@ package com.pulumi.codegen.internal;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Represents a generic value T with a key of type String.
@@ -53,6 +54,15 @@ public class KeyedValue<T> {
         {
             var key = String.valueOf(counter);
             results.add(KeyedValue.create(key, item));
+            counter++;
+        }
+        return results;
+    }
+
+    public static <T> List<KeyedValue<T>> of(Map<String, T> items) {
+        var results = new ArrayList<KeyedValue<T>>();
+        for (var entry : items.entrySet()) {
+            results.add(KeyedValue.create(entry.getKey(), entry.getValue()));
         }
         return results;
     }

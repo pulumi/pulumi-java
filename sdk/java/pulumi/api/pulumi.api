@@ -1213,6 +1213,7 @@ public class com/pulumi/codegen/internal/KeyedValue {
 	public static fun create (Ljava/lang/String;Ljava/lang/Object;)Lcom/pulumi/codegen/internal/KeyedValue;
 	public fun key ()Ljava/lang/String;
 	public static fun of (Ljava/lang/Iterable;)Ljava/util/List;
+	public static fun of (Ljava/util/Map;)Ljava/util/List;
 	public fun value ()Ljava/lang/Object;
 }
 
