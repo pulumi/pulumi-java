@@ -1202,6 +1202,13 @@ func (g *generator) GenScopeTraversalExpression(w io.Writer, expr *model.ScopeTr
 }
 
 func (g *generator) GenSplatExpression(w io.Writer, expr *model.SplatExpression) {
+	sourceType := model.ResolveOutputs(expr.Source.Type())
+	innerType := unwrapOptional(sourceType)
+	if innerType != sourceType && isListLikeType(innerType) {
+		g.Fgenf(w, "%.20v.orElse(Arrays.asList()).stream().map(element -> element%.v).collect(Collectors.toList())",
+			expr.Source, expr.Each)
+		return
+	}
 	g.Fgenf(w, "%.20v.stream().map(element -> element%.v).collect(Collectors.toList())", expr.Source, expr.Each)
 }
 
