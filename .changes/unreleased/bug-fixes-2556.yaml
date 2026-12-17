@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: Fix Java programs failing to compile when an object literal is passed to a property typed as a union of an array and any
+time: 2026-12-17T14:22:46.046048266Z
+custom:
+    PR: "2556"
