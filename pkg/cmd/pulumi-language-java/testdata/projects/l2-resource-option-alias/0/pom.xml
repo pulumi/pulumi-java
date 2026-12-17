@@ -32,6 +32,10 @@
 				</dependency>
 				<dependency>
 					<groupId>com.pulumi</groupId>
+					<artifactId>component</artifactId>
+					<version>13.3.7</version>
+				</dependency><dependency>
+					<groupId>com.pulumi</groupId>
 					<artifactId>simple</artifactId>
 					<version>2.0.0</version>
 				</dependency>

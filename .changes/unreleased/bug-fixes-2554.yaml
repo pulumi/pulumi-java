@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: Fix Java programs with URN or type resource aliases failing to generate
+time: 2026-12-17T08:08:26.650898632Z
+custom:
+    PR: "2554"

@@ -7,8 +7,8 @@ import com.pulumi.simple.Resource;
 import com.pulumi.simple.ResourceArgs;
 import com.pulumi.resources.CustomResourceOptions;
 import com.pulumi.core.Alias;
-import java.util.List;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Map;
 import java.io.File;
 import java.nio.file.Files;
@@ -52,6 +52,13 @@ public class App {
                 .parent(parent)
                 .aliases(Alias.builder()
                     .parent(aliasURN).build())
+                .build());
+
+        var aliasType = new Resource("aliasType", ResourceArgs.builder()
+            .value(true)
+            .build(), CustomResourceOptions.builder()
+                .aliases(Alias.builder()
+                    .type("component:index:Custom").build())
                 .build());
 
     }
