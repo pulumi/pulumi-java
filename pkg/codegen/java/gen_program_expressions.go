@@ -799,7 +799,11 @@ func enumMemberRef(enumType *schema.EnumType, v cty.Value) (string, bool) {
 				module = enumType.PackageReference.TokenToModule(enumType.Token)
 			}
 			importPath := pulumiEnumImport(pkg, module, typeName, namespace)
-			memberName, err := names.MakeSafeEnumName(el.Name, typeName)
+			elName := el.Name
+			if elName == "" {
+				elName = fmt.Sprintf("%v", el.Value)
+			}
+			memberName, err := names.MakeSafeEnumName(elName, typeName)
 			if err != nil {
 				return "", false
 			}
@@ -1062,19 +1066,30 @@ func (g *generator) genObjectConsExpressionWithTypeName(
 		// their own wrappers like List.of().
 		savedType := g.currentResourcePropertyType
 		g.currentResourcePropertyType = nil
+		var elementType schema.Type
+		if mapType, ok := destType.(*schema.MapType); ok && enumForType(mapType.ElementType) != nil {
+			elementType = mapType.ElementType
+		}
+		genValue := func(value model.Expression) string {
+			var b strings.Builder
+			g.typedObjectExprScope(elementType, func() {
+				g.Fgenf(&b, "%.v", value)
+			})
+			return b.String()
+		}
 		if len(expr.Items) == 1 {
 			firstItem := expr.Items[0]
 			// a map of one entry, generate a one-liner:
-			g.Fgenf(w, "Map.of(%.v, %.v)", firstItem.Key, firstItem.Value)
+			g.Fgenf(w, "Map.of(%.v, %s)", firstItem.Key, genValue(firstItem.Value))
 		} else {
 			g.Fgen(w, "Map.ofEntries(\n")
 			g.Indented(func() {
 				for index, item := range expr.Items {
 					if index == len(expr.Items)-1 {
 						// Last item, no trailing comma
-						g.Fgenf(w, "%sMap.entry(%.v, %.v)\n", g.Indent, item.Key, item.Value)
+						g.Fgenf(w, "%sMap.entry(%.v, %s)\n", g.Indent, item.Key, genValue(item.Value))
 					} else {
-						g.Fgenf(w, "%sMap.entry(%.v, %.v),\n", g.Indent, item.Key, item.Value)
+						g.Fgenf(w, "%sMap.entry(%.v, %s),\n", g.Indent, item.Key, genValue(item.Value))
 					}
 				}
 			})

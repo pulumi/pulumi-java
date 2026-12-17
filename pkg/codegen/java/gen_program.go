@@ -655,6 +655,7 @@ func pulumiResourceImport(r *pcl.Resource, pkg string, module string, member str
 	importName := "com.pulumi."
 	if r.Schema != nil && r.Schema.PackageReference != nil {
 		pkg = extensionPackageName(pkg, r.Schema.PackageReference)
+		module = r.Schema.PackageReference.TokenToModule(r.Schema.Token)
 		def, err := r.Schema.PackageReference.Definition()
 		contract.AssertNoErrorf(err, "failed to get package definition for %s", r.Schema.Token)
 		if info, ok := def.Language["java"].(PackageInfo); ok {
