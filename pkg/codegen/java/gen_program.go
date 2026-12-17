@@ -1701,7 +1701,12 @@ func (g *generator) genConfigVariable(w io.Writer, configVariable *pcl.ConfigVar
 		}
 	}
 
-	if configVariable.DefaultValue != nil {
+	if configVariable.DefaultValue != nil && !configVariable.Secret &&
+		model.ContainsOutputs(configVariable.DefaultValue.Type()) {
+		defaultValue := g.lowerExpression(configVariable.DefaultValue, configVariable.DefaultValue.Type())
+		g.Fgenf(w, "final var %s = config.get%s(%s%s).map(Output::of).orElse(%v);",
+			name, typeSuffix, escapedJavaString(logicalName), extraArg, defaultValue)
+	} else if configVariable.DefaultValue != nil {
 		g.Fgenf(w, "final var %s = config.get%s%s(%s%s).orElse(%v);",
 			name, secret, typeSuffix, escapedJavaString(logicalName), extraArg, configVariable.DefaultValue)
 	} else {
