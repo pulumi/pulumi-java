@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: Fix generated Java programs that use enums failing to compile and integer enum outputs failing to deserialize
+time: 2026-12-17T23:02:03.866072486Z
+custom:
+    PR: "2562"
