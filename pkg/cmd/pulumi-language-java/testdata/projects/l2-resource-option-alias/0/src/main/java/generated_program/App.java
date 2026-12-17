@@ -5,9 +5,11 @@ import com.pulumi.Pulumi;
 import com.pulumi.core.Output;
 import com.pulumi.simple.Resource;
 import com.pulumi.simple.ResourceArgs;
+import com.pulumi.component.Custom;
+import com.pulumi.component.CustomArgs;
 import com.pulumi.resources.CustomResourceOptions;
-import java.util.List;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Map;
 import java.io.File;
 import java.nio.file.Files;
@@ -41,6 +43,10 @@ public class App {
             .build(), CustomResourceOptions.builder()
                 .parent(aliasURN)
                 .build());
+
+        var aliasType = new Custom("aliasType", CustomArgs.builder()
+            .value("true")
+            .build());
 
     }
 }

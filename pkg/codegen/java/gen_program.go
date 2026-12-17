@@ -1452,7 +1452,7 @@ func (g *generator) genCustomResourceOptions(w io.Writer, resource *pcl.Resource
 					g.Fgenf(w, ", ")
 				}
 				// If the expression is a string literal, we can inline it directly.
-				if expr.Type().Equals(model.StringType) {
+				if model.StringType.AssignableFrom(expr.Type()) {
 					g.Fgenf(w, "Alias.withUrn(%v)", expr)
 					continue
 				}
@@ -1475,6 +1475,8 @@ func (g *generator) genCustomResourceOptions(w io.Writer, resource *pcl.Resource
 							g.Fgenf(w, ".noParent()")
 						case "parent":
 							g.Fgenf(w, ".parent(%v)", item.Value)
+						case "type":
+							g.Fgenf(w, ".type(%v)", item.Value)
 						}
 					}
 				})
