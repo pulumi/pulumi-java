@@ -270,6 +270,10 @@ var expectedFailures = map[string]string{
 
 	"l2-quoted-names":                    "compilation error: quoted PCL names generate invalid Java identifiers such as -Resource_v1.x/thing-2 and @top_ (added in 3.280)", //nolint:lll
 	"l2-resource-failure-source-context": "SDK does not send a source context with the failed resource registration (added in 3.280)",                                       //nolint:lll
+
+	"l3-splat":          "compilation error: programgen splat calls .stream() on Optional<List<T>> and maps over the list instead of its elements (cases added in 3.281)", //nolint:lll
+	"l1-config-missing": "SDK missing config message omits --secret for secret keys and the --stack argument (added in 3.281)",                                            //nolint:lll
+	"policy-info":       "no policy pack support: policy packs specified but no policy pack directory given (added in 3.281)",                                             //nolint:lll
 }
 
 // runTestingHost boots up a new instance of the language conformance test runner, `pulumi-test-language`, as well as a
