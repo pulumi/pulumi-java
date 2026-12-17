@@ -165,7 +165,6 @@ var expectedFailures = map[string]string{
 	"l2-resource-secret":                     "#1564 Fix l2-resource-secret",
 	"l2-namespaced-provider":                 "components with resources as inputs/outputs not supported",
 	"l2-component-property-deps":             "compilation error",
-	"l2-parameterized-resource":              "compilation error",
 	"l2-explicit-providers":                  "should have 6 item(s), but has 7",
 	"l2-invoke-scalar":                       "exception at runtime",
 	"l3-component-simple":                    "compilation error",
@@ -179,9 +178,6 @@ var expectedFailures = map[string]string{
 	"policy-remediate":                       "test failing",
 	"policy-invalid":                         "https://github.com/pulumi/pulumi-java/issues/1998",
 	"l2-invoke-scalars":                      "not implemented",
-	"l2-invoke-output-only":                  "not implemented",
-	"l2-parameterized-invoke":                "not implemented",
-	"l2-resource-option-version-sdk":         "https://github.com/pulumi/pulumi-java/issues/1996",
 	"l3-range-resource-output-traversal":     "https://github.com/pulumi/pulumi-java/issues/1997",
 	"l2-resource-option-plugin-download-url": "https://github.com/pulumi/pulumi-java/issues/1999",
 	"l2-resource-option-env-var-mappings":    "https://github.com/pulumi/pulumi-java/issues/2006",
@@ -207,7 +203,6 @@ var expectedFailures = map[string]string{
 	"l2-resource-schema-secret":              "stack outputs from schema-secret properties are not marked secret (topLevelElided/topLevelNotElided)", //nolint:lll
 	"l2-resource-option-alias":               "noParent method not found on Alias.Builder",
 	"l2-snake-names":                         "compilation error",
-	"l3-for-resource":                        "compilation error",
 	"l3-deferred-outputs":                    "missing expected dependency simple",
 	"l2-invoke-dependencies":                 "invokes with arguments depending on resources pending creation are not deferred", //nolint:lll
 	"l2-invoke-depends-on-component":         "invokes depending on remote components pending creation are not deferred",        //nolint:lll
@@ -215,9 +210,6 @@ var expectedFailures = map[string]string{
 	"l3-component-provider-inheritance":      "compilation error: reference to undefined withProviders variable",
 	"l2-raw-string-bytes":                    "SDK does not implement accepts_byte_string/ByteString sig for non-UTF8 strings (added in v3.255.0)",        //nolint:lll
 	"l3-component-invoke":                    "local PCL components not generated; missing expected dependency multi-argument-invoke (added in v3.255.0)", //nolint:lll
-	"l3-for":                                 "ForExpression not implemented",
-	"l2-resource-config-objects":             "compilation error: type mismatch in config object arguments",
-	"l2-resource-config-primitives":          "compilation error: type mismatch in config primitive arguments",
 	"l3-rewrite-conversions":                 "expected 5 resources in snapshot but only got 2",
 	"l2-resource-optional":                   "compilation error: syntax errors in generated code",
 	"l3-component-config-objects":            "missing expected dependency primitive",
@@ -234,7 +226,6 @@ var expectedFailures = map[string]string{
 
 	"l2-resource-primitive-conversions":  "Failure after updating to 3.232",
 	"l3-component-primitive-conversions": "Failure after updating to 3.232",
-	"l2-name-conflicts":                  "Failure after updating to 3.232",
 	"l3-component-nested":                "Failure after updating to 3.232",
 	"l2-id-type":                         "Failure after updating to 3.232",
 	"l2-index-mod":                       "Failure after updating to 3.232",
@@ -276,11 +267,8 @@ var expectedFailures = map[string]string{
 
 	"l2-resource-exists": "resourceExists intrinsic not implemented in programgen, outputs are literal \"TODO: call resourceExists\" strings (added in 3.273)", //nolint:lll
 
-	"l2-resource-ref-in-object-type": "missing objectref SDK snapshot under testdata/sdks/objectref-62.0.0, codegen for the new objectref schema has not been generated yet (added in 3.275)", //nolint:lll
-
 	"l2-failed-create-component-shutdown": "SDK fails with \"resource monitor shut down while waiting for construct to complete\" after a component fails to create (added in 3.279)",    //nolint:lll
 	"l2-resource-array-or-any-object":     "compilation error: programgen passes list elements as varargs to a builder method that takes Either<List<ItemArgs>,Object> (added in 3.279)", //nolint:lll
-	"l2-resource-array-or-any-primitive":  "compilation error: programgen passes list elements as varargs to a builder method that takes Either<List<String>,Object> (added in 3.279)",   //nolint:lll
 	"provider-nested-construct-failure":   "language component providers not implemented: provider nested-failure needs a language providers directory (added in 3.279)",                 //nolint:lll
 
 	"l2-quoted-names":                    "compilation error: quoted PCL names generate invalid Java identifiers such as -Resource_v1.x/thing-2 and @top_ (added in 3.280)", //nolint:lll
