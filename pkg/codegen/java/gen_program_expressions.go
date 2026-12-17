@@ -21,6 +21,8 @@ import (
 	"github.com/pulumi/pulumi-java/pkg/codegen/java/names"
 )
 
+const rangeVariableName = "range"
+
 type nameInfo int
 
 func (nameInfo) Format(name string) string {
@@ -1164,6 +1166,15 @@ func (g *generator) GenScopeTraversalExpression(w io.Writer, expr *model.ScopeTr
 	if subst, ok := g.forVariableSubstitutions[expr.RootName]; ok {
 		g.genRelativeTraversal(w, expr.Traversal.SimpleSplit().Rel, expr.Parts, subst)
 		return
+	}
+	if g.numericRangeIndex != "" && expr.RootName == rangeVariableName {
+		rel := expr.Traversal.SimpleSplit().Rel
+		if len(rel) == 1 {
+			if attr, ok := rel[0].(hcl.TraverseAttr); ok && (attr.Name == "key" || attr.Name == "value") {
+				g.Fgen(w, g.numericRangeIndex)
+				return
+			}
+		}
 	}
 	rootName := names.MakeValidIdentifier(expr.RootName)
 	g.genRelativeTraversal(w, expr.Traversal.SimpleSplit().Rel, expr.Parts, rootName)

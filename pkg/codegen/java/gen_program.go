@@ -59,6 +59,7 @@ type generator struct {
 	// rather than the `.attr()` getters used for schema and config POJOs.
 	objectLiteralTypes       map[*model.ObjectType]bool
 	forVariableSubstitutions map[string]string
+	numericRangeIndex        string
 }
 
 // objectConfigClass captures everything needed to emit a synthesized nested
@@ -1596,7 +1597,9 @@ func (g *generator) genResource(w io.Writer, resource *pcl.Resource) {
 			g.Indented(func() {
 				// register each resource
 				g.Fgenf(w, "%s", g.Indent)
+				g.numericRangeIndex = "i"
 				instantiate(makeResourceName(resource.LogicalName(), "i"))
+				g.numericRangeIndex = ""
 				g.Fgenf(w, ";\n\n")
 			})
 			g.Fgenf(w, "%s\n}\n", g.Indent)
