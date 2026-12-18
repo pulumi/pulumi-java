@@ -1,0 +1,6 @@
+component: sdk
+kind: bug-fixes
+body: Fix exporting output objects as stack outputs, and fix generated programs not compiling when a resource's args class shares its name with an input type
+time: 2026-12-18T15:18:54.232577637Z
+custom:
+    PR: "2565"
