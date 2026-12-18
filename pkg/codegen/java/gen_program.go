@@ -1284,12 +1284,18 @@ func hasCustomResourceOptions(resource *pcl.Resource) bool {
 		resource.Options.Aliases != nil ||
 		resource.Options.AdditionalSecretOutputs != nil ||
 		resource.Options.CustomTimeouts != nil ||
-		resource.Options.Version != nil
+		resource.Options.Version != nil ||
+		(resource.Options.Providers != nil && isComponentResource(resource))
+}
+
+func isComponentResource(resource *pcl.Resource) bool {
+	return resource.Schema != nil && resource.Schema.IsComponent
 }
 
 // genResourceOptionsImports generates imports for the `CustomResourceOptions` and `Alias` classes.
 func (g *generator) genResourceOptionsImports(w io.Writer, programNodes []pcl.Node) {
 	customResourceOptions := false
+	componentResourceOptions := false
 	hasAliases := false
 	hasCustomTimeouts := false
 
@@ -1298,7 +1304,11 @@ func (g *generator) genResourceOptionsImports(w io.Writer, programNodes []pcl.No
 		case *pcl.Resource:
 			resource := node
 			if hasCustomResourceOptions(resource) {
-				customResourceOptions = true
+				if isComponentResource(resource) {
+					componentResourceOptions = true
+				} else {
+					customResourceOptions = true
+				}
 				if resource.Options.Aliases != nil {
 					hasAliases = true
 				}
@@ -1312,6 +1322,9 @@ func (g *generator) genResourceOptionsImports(w io.Writer, programNodes []pcl.No
 	if customResourceOptions {
 		g.genImport(w, "com.pulumi.resources.CustomResourceOptions")
 	}
+	if componentResourceOptions {
+		g.genImport(w, "com.pulumi.resources.ComponentResourceOptions")
+	}
 	if hasAliases {
 		g.genImport(w, "com.pulumi.core.Alias")
 	}
@@ -1321,7 +1334,11 @@ func (g *generator) genResourceOptionsImports(w io.Writer, programNodes []pcl.No
 }
 
 func (g *generator) genCustomResourceOptions(w io.Writer, resource *pcl.Resource) {
-	g.Fgen(w, "CustomResourceOptions.builder()")
+	if isComponentResource(resource) {
+		g.Fgen(w, "ComponentResourceOptions.builder()")
+	} else {
+		g.Fgen(w, "CustomResourceOptions.builder()")
+	}
 	g.Indented(func() {
 		genPropertyPath := func(w io.Writer, expr model.Expression) {
 			// Resource property paths (ignoreChanges, replaceOnChanges, etc.) are
@@ -1371,6 +1388,22 @@ func (g *generator) genCustomResourceOptions(w io.Writer, resource *pcl.Resource
 			g.genIndent(w)
 			g.Fgenf(w, ".provider(%v)", resource.Options.Provider)
 			g.genNewline(w)
+		}
+		if resource.Options.Providers != nil && isComponentResource(resource) {
+			if providers, ok := resource.Options.Providers.(*model.ObjectConsExpression); ok {
+				g.genIndent(w)
+				g.Fgen(w, ".providers(")
+				for i, item := range providers.Items {
+					if i > 0 {
+						g.Fgen(w, ", ")
+					}
+					g.Fgenf(w, "%v", item.Value)
+				}
+				g.Fgen(w, ")")
+				g.genNewline(w)
+			} else {
+				genVarargsList("providers", resource.Options.Providers)
+			}
 		}
 		if resource.Options.Protect != nil {
 			g.genIndent(w)

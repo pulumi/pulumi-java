@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: Fix the providers resource option being dropped from generated Java programs
+time: 2026-12-18T16:31:57.383837885Z
+custom:
+    PR: "2566"
