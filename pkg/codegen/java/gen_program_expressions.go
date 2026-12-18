@@ -1214,14 +1214,41 @@ func (g *generator) GenScopeTraversalExpression(w io.Writer, expr *model.ScopeTr
 	}
 	rootName := names.MakeValidIdentifier(expr.RootName)
 	g.genRelativeTraversal(w, expr.Traversal.SimpleSplit().Rel, expr.Parts, rootName)
+	if isOptionalResourceProperty(expr) {
+		g.Fgen(w, ".applyValue(_v -> _v.orElse(null))")
+	}
+}
+
+func isOptionalResourceProperty(expr *model.ScopeTraversalExpression) bool {
+	if len(expr.Traversal) != 2 || len(expr.Parts) != 2 {
+		return false
+	}
+	resource, ok := expr.Parts[0].(*pcl.Resource)
+	if !ok || resource.Options != nil && resource.Options.Range != nil {
+		return false
+	}
+	union, ok := model.ResolveOutputs(model.GetTraversableType(expr.Parts[1])).(*model.UnionType)
+	if !ok {
+		return false
+	}
+	for _, t := range union.ElementTypes {
+		if t == model.NoneType {
+			return true
+		}
+	}
+	return false
 }
 
 func (g *generator) GenSplatExpression(w io.Writer, expr *model.SplatExpression) {
 	sourceType := model.ResolveOutputs(expr.Source.Type())
 	innerType := unwrapOptional(sourceType)
-	if innerType != sourceType && isListLikeType(innerType) {
-		g.Fgenf(w, "%.20v.orElse(Arrays.asList()).stream().map(element -> element%.v).collect(Collectors.toList())",
-			expr.Source, expr.Each)
+	if innerType != sourceType {
+		if isListLikeType(innerType) {
+			g.Fgenf(w, "java.util.Optional.ofNullable(%v).orElse(Arrays.asList()).stream()", expr.Source)
+		} else {
+			g.Fgenf(w, "java.util.Optional.ofNullable(%v).stream()", expr.Source)
+		}
+		g.Fgenf(w, ".map(element -> element%.v).collect(Collectors.toList())", expr.Each)
 		return
 	}
 	g.Fgenf(w, "%.20v.stream().map(element -> element%.v).collect(Collectors.toList())", expr.Source, expr.Each)

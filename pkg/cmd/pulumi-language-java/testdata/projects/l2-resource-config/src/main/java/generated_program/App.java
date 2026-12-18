@@ -30,6 +30,6 @@ public class App {
             .text(prov.version())
             .build());
 
-        ctx.export("pluginDownloadURL", prov.pluginDownloadURL());
+        ctx.export("pluginDownloadURL", prov.pluginDownloadURL().applyValue(_v -> _v.orElse(null)));
     }
 }
