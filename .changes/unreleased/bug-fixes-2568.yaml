@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: Fix Java programs that read optional resource outputs failing to compile or comparing them to null incorrectly
+time: 2026-12-18T18:40:31.936089134Z
+custom:
+    PR: "2568"

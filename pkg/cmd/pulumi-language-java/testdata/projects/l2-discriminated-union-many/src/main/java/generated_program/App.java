@@ -111,7 +111,7 @@ public class App {
             .build());
 
         var example11 = new Example("example11", ExampleArgs.builder()
-            .unionOf(subset1.unionOf())
+            .unionOf(subset1.unionOf().applyValue(_v -> _v.orElse(null)))
             .build());
 
     }
