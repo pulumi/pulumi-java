@@ -1285,6 +1285,7 @@ func hasCustomResourceOptions(resource *pcl.Resource) bool {
 		resource.Options.AdditionalSecretOutputs != nil ||
 		resource.Options.CustomTimeouts != nil ||
 		resource.Options.Version != nil ||
+		pcl.NeedsPluginDownloadURLResourceOption(resource.Options.PluginDownloadURL, resource.Schema) ||
 		(resource.Options.Providers != nil && isComponentResource(resource))
 }
 
@@ -1461,6 +1462,11 @@ func (g *generator) genCustomResourceOptions(w io.Writer, resource *pcl.Resource
 		if resource.Options.Version != nil {
 			g.genIndent(w)
 			g.Fgenf(w, ".version(%v)", resource.Options.Version)
+			g.genNewline(w)
+		}
+		if pcl.NeedsPluginDownloadURLResourceOption(resource.Options.PluginDownloadURL, resource.Schema) {
+			g.genIndent(w)
+			g.Fgenf(w, ".pluginDownloadURL(%v)", resource.Options.PluginDownloadURL)
 			g.genNewline(w)
 		}
 		if resource.Options.CustomTimeouts != nil {

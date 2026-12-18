@@ -92,7 +92,7 @@ def genPulumiResources = tasks.register('genPulumiResources') {
             resource true
             name "{{ .Name }}"
             {{- if .PluginDownloadURL }}
-            server "{{ .PluginDownloadURL }}"
+            server {{ .PluginDownloadURL }}
             {{- end }}
             {{- if .Parameterization }}
             version "{{ .Version }}"
