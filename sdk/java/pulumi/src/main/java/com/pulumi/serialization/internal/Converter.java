@@ -251,7 +251,11 @@ public class Converter {
             return constants.stream()
                     .filter(constant -> {
                         try {
-                            return Objects.equals(value, converter.invoke(constant));
+                            var constantValue = converter.invoke(constant);
+                            if (value instanceof Number && constantValue instanceof Number) {
+                                return ((Number) value).doubleValue() == ((Number) constantValue).doubleValue();
+                            }
+                            return Objects.equals(value, constantValue);
                         } catch (IllegalAccessException | InvocationTargetException ex) {
                             throw new IllegalStateException(String.format("Unexpected exception: %s", ex.getMessage()), ex);
                         }
