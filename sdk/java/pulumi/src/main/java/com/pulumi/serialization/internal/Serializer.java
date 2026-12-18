@@ -15,6 +15,7 @@ import com.pulumi.asset.AssetOrArchive;
 import com.pulumi.core.Either;
 import com.pulumi.core.Output;
 import com.pulumi.core.TypeShape;
+import com.pulumi.core.annotations.CustomType;
 import com.pulumi.core.annotations.EnumType;
 import com.pulumi.core.internal.CompletableFutures;
 import com.pulumi.core.internal.Constants;
@@ -338,6 +339,11 @@ public class Serializer {
             }
         }
 
+        if (prop.getClass().isAnnotationPresent(CustomType.class)) {
+            //noinspection RedundantCast
+            return serializeCustomTypeAsync(ctx, prop, keepResources).thenApply(m -> (Object) m);
+        }
+
         throw new UnsupportedOperationException(String.format(
                 "Serialize property[%s]: Type '%s' is not a supported argument type.",
                 ctx, prop.getClass().getSimpleName()
@@ -414,6 +420,25 @@ public class Serializer {
         return Internal.from(args).toNullableMapAsync(this.log).thenCompose(
                 map -> serializeMapAsync(ctx, map, keepResources)
         );
+    }
+
+    private CompletableFuture<Map<String, Object>> serializeCustomTypeAsync(String ctx, Object prop, boolean keepResources) {
+        log.excessive(String.format("Serialize property[%s]: Recursion into CustomType", ctx));
+
+        var type = prop.getClass();
+        var builderType = TypeShape.of(type).getAnnotatedClass(CustomType.Builder.class);
+        var map = new HashMap<Object, /* @Nullable */ Object>();
+        for (var setter : builderType.getDeclaredMethods()) {
+            if (!setter.isAnnotationPresent(CustomType.Setter.class)) {
+                continue;
+            }
+            try {
+                map.put(Converter.extractSetterName(setter), type.getMethod(setter.getName()).invoke(prop));
+            } catch (NoSuchMethodException | IllegalAccessException | InvocationTargetException ex) {
+                throw new IllegalStateException(String.format("Unexpected exception: %s", ex.getMessage()), ex);
+            }
+        }
+        return serializeMapAsync(ctx, map, keepResources);
     }
 
     private CompletableFuture<ArrayList</* @Nullable */ Object>> serializeListAsync(String ctx, List</* @Nullable */ Object> list, boolean keepResources) {
