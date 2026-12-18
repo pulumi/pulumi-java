@@ -70,7 +70,7 @@ def genPulumiResources = tasks.register('genPulumiResources') {
         builder {
             resource true
             name "example"
-            server "example.com/download"
+            server 'example.com/download'
             version resolvedVersion
         }
         def infoJson = builder.toPrettyString()
