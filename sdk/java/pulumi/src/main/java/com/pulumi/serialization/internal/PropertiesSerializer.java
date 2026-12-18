@@ -43,7 +43,7 @@ public final class PropertiesSerializer {
     public CompletableFuture<SerializationResult> serializeResourcePropertiesAsync(
             String label, Map<String, Output<?>> args, boolean keepResources
     ) {
-        return serializeResourcePropertiesAsync(label, args, keepResources, null);
+        return serializeResourcePropertiesAsync(label, args, true, keepResources, null);
     }
 
     /**
@@ -51,10 +51,11 @@ public final class PropertiesSerializer {
      * when {@code outputValueDependencyUrns} is not null. See {@link Serializer#Serializer(Log, Function)}.
      */
     public CompletableFuture<SerializationResult> serializeResourcePropertiesAsync(
-            String label, Map<String, Output<?>> args, boolean keepResources,
+            String label, Map<String, Output<?>> args, boolean custom, boolean keepResources,
             @Nullable Function<ImmutableSet<Resource>, CompletableFuture<ImmutableSet<String>>> outputValueDependencyUrns
     ) {
-        Predicate<String> filter = key -> !Constants.IdPropertyName.equals(key) && !Constants.UrnPropertyName.equals(key);
+        Predicate<String> filter = key -> !Constants.UrnPropertyName.equals(key)
+                && (!custom || !Constants.IdPropertyName.equals(key));
         return serializeFilteredPropertiesAsync(label, args, filter, keepResources, outputValueDependencyUrns);
     }
 

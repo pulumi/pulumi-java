@@ -9,6 +9,7 @@ import com.pulumi.core.Output;
 import com.pulumi.core.TypeShape;
 import com.pulumi.core.annotations.Export;
 import com.pulumi.core.internal.annotations.ExportMetadata;
+import com.pulumi.resources.CustomResource;
 import com.pulumi.resources.Resource;
 import com.pulumi.serialization.internal.Converter;
 
@@ -129,15 +130,18 @@ public class OutputCompletionSource<T> {
     /**
      * Finds all {@link Output} fields annotated with {@link Export}
      * and uses reflection to replace their values with a lazy initialization object {@link OutputCompletionSource}
-     * It skips two special fields: {@code id} and {@code urn}
+     * It skips the special {@code urn} field, and the special {@code id} field of a {@link CustomResource}.
+     * A component has no engine-assigned ID, so its {@code id} export is an ordinary output.
      * @param resource the resource to replace fields on
      * @return a map of export name and an output a lazy initialization object {@link OutputCompletionSource}
      */
     public static ImmutableMap<String, OutputCompletionSource<?>> from(Resource resource) {
+        var custom = resource instanceof CustomResource;
         return ExportMetadata.of(resource.getClass()).entrySet().stream()
                 .filter(x -> {
                     var name = x.getValue().getAnnotation().name();
-                    return !name.equals(Constants.UrnPropertyName) && !name.equals(Constants.IdPropertyName);
+                    return !name.equals(Constants.UrnPropertyName)
+                            && !(custom && name.equals(Constants.IdPropertyName));
                 })
                 .collect(toImmutableMap(
                         Map.Entry::getKey,

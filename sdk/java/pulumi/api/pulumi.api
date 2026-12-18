@@ -3190,7 +3190,7 @@ public final class com/pulumi/serialization/internal/PropertiesSerializer {
 	public fun serializeAllPropertiesAsync (Ljava/lang/String;Ljava/util/Map;Z)Ljava/util/concurrent/CompletableFuture;
 	public fun serializeFilteredPropertiesAsync (Ljava/lang/String;Ljava/util/Map;Ljava/util/function/Predicate;Z)Ljava/util/concurrent/CompletableFuture;
 	public fun serializeResourcePropertiesAsync (Ljava/lang/String;Ljava/util/Map;Z)Ljava/util/concurrent/CompletableFuture;
-	public fun serializeResourcePropertiesAsync (Ljava/lang/String;Ljava/util/Map;ZLjava/util/function/Function;)Ljava/util/concurrent/CompletableFuture;
+	public fun serializeResourcePropertiesAsync (Ljava/lang/String;Ljava/util/Map;ZZLjava/util/function/Function;)Ljava/util/concurrent/CompletableFuture;
 }
 
 public final class com/pulumi/serialization/internal/PropertiesSerializer$SerializationException : java/lang/RuntimeException {

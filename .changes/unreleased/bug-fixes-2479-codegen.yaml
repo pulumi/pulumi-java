@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: '**Breaking**: Name the getter for a component property `id` as `id()` rather than `id_()`, since only custom resources have an engine-assigned `id()`'
+time: 2026-12-11T12:00:00.000000+00:00
+custom:
+  PR: "2479"

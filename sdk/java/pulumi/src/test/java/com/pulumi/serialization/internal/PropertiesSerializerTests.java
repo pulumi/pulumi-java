@@ -114,7 +114,7 @@ public class PropertiesSerializerTests {
                 "y", Output.of("b")
         )));
 
-        var result = s.serializeResourcePropertiesAsync("LABEL", args, true, urns).join();
+        var result = s.serializeResourcePropertiesAsync("LABEL", args, true, true, urns).join();
         assertThat(showStruct(result.serialized)).isEqualTo(
                 "{\"refs\":{\"x\":{\"4dabf18193072939515e22adb298388d\":\"d0e6a833031e9bbcd3f4e8bde6ca49a4\","
                         + "\"dependencies\":[\"urn:a\",\"urn:b\"],\"value\":\"a\"},\"y\":\"b\"}}");
@@ -129,7 +129,7 @@ public class PropertiesSerializerTests {
         Map<String, Output<?>> args = new HashMap<>();
         args.put("wrapped", new OutputInternal<>(OutputData.unknownSecret()));
 
-        var result = s.serializeResourcePropertiesAsync("LABEL", args, true,
+        var result = s.serializeResourcePropertiesAsync("LABEL", args, true, true,
                 resources -> CompletableFuture.completedFuture(ImmutableSet.of())).join();
         assertThat(showStruct(result.serialized)).isEqualTo(
                 "{\"wrapped\":{\"4dabf18193072939515e22adb298388d\":\"d0e6a833031e9bbcd3f4e8bde6ca49a4\","
