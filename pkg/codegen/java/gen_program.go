@@ -1188,13 +1188,22 @@ func javaErasedTypeName(t model.Type) string {
 
 // resourceTypeName computes the Java resource class name for the given resource.
 func (g *generator) resourceTypeName(resource *pcl.Resource) string {
+	return g.resourceClassName(resource, "")
+}
+
+// resourceArgsTypeName computes the Java arguments class name for the given resource.
+func (g *generator) resourceArgsTypeName(r *pcl.Resource) string {
+	return g.resourceClassName(r, "Args")
+}
+
+func (g *generator) resourceClassName(resource *pcl.Resource, suffix string) string {
 	// Compute the resource type from the Pulumi type token.
 	pkg, module, member, diags := pcl.DecomposeToken(resource.GetToken())
 	contract.Assertf(len(diags) == 0, "failed to decompose resource token: %v", diags)
 	if pkg == pulumiToken && module == providersToken {
 		member = "Provider"
 	}
-	member = names.Title(member)
+	member = names.Title(member) + suffix
 
 	if !g.emittedTypeImportSymbols.Has(pulumiResourceImport(resource, pkg, module, member)) {
 		// if we didn't emit an import statement for this symbol
@@ -1204,11 +1213,6 @@ func (g *generator) resourceTypeName(resource *pcl.Resource) string {
 	}
 
 	return member
-}
-
-// resourceArgsTypeName computes the Java arguments class name for the given resource.
-func (g *generator) resourceArgsTypeName(r *pcl.Resource) string {
-	return fmt.Sprintf("%sArgs", g.resourceTypeName(r))
 }
 
 // Returns the expression that should be emitted for a resource's "name" parameter given its base name

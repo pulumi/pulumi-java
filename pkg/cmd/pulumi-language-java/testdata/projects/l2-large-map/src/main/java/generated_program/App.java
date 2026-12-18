@@ -17,7 +17,7 @@ public class App {
     }
 
     public static void stack(Context ctx) {
-        var res = new com.pulumi.large.Map("res", com.pulumi.large.MapArgs.builder()
+        var res = new com.pulumi.large.Map("res", MapArgs.builder()
             .value("leaf")
             .depth(300)
             .build());
