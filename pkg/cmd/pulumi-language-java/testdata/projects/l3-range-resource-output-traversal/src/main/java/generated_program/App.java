@@ -37,25 +37,25 @@ public class App {
             .build());
 
         // A resource that ranges over a computed list
-        final var listOutput = new ArrayList<Target>();
-        container.details().applyValue(rangeBody -> {
+        final var listOutput = container.details().applyValue(rangeBody -> {
+            final var resources = new ArrayList<Target>();
             for (var range : KeyedValue.of(rangeBody)) {
-                listOutput.add(new Target("listOutput-" + range.key(), TargetArgs.builder()
+                resources.add(new Target("listOutput-" + range.key(), TargetArgs.builder()
                     .name(range.value().value())
                     .build()));
             }
-            return null;
+            return resources;
         });
 
         // A resource that ranges over a computed map
-        final var mapOutput = new java.util.HashMap<String, Target>();
-        mapContainer.tags().applyValue(rangeBody -> {
+        final var mapOutput = mapContainer.tags().applyValue(rangeBody -> {
+            final var resources = new java.util.HashMap<String, Target>();
             for (var range : KeyedValue.of(rangeBody)) {
-                mapOutput.put(range.key(), new Target("mapOutput-" + range.key(), TargetArgs.builder()
+                resources.put(range.key(), new Target("mapOutput-" + range.key(), TargetArgs.builder()
                     .name(String.format("%s=>%s", range.key(), range.value()))
                     .build()));
             }
-            return null;
+            return resources;
         });
 
     }

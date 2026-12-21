@@ -1714,23 +1714,25 @@ func (g *generator) genResource(w io.Writer, resource *pcl.Resource) {
 
 			_, isMapRange := rangeType.(*model.MapType)
 			isListRange := isListLikeType(rangeType)
-			if isMapRange {
-				g.Fgenf(w, "%sfinal var %s = new java.util.HashMap<String, %s>();\n",
-					g.Indent, variableName, resourceTypeName)
-			} else if isListRange {
-				g.Fgenf(w, "%sfinal var %s = new ArrayList<%s>();\n", g.Indent, variableName, resourceTypeName)
+			declareCollection := func(collectionName string) {
+				if isMapRange {
+					g.Fgenf(w, "%sfinal var %s = new java.util.HashMap<String, %s>();\n",
+						g.Indent, collectionName, resourceTypeName)
+				} else if isListRange {
+					g.Fgenf(w, "%sfinal var %s = new ArrayList<%s>();\n", g.Indent, collectionName, resourceTypeName)
+				}
 			}
-			genLoop := func(collection string) {
-				g.Fgenf(w, "%sfor (var range : KeyedValue.of(%s)) {\n", g.Indent, collection)
+			genLoop := func(source, collectionName string) {
+				g.Fgenf(w, "%sfor (var range : KeyedValue.of(%s)) {\n", g.Indent, source)
 				g.Indented(func() {
 					suffix := "range.key()"
 					g.Fgenf(w, "%s", g.Indent)
 					if isMapRange {
-						g.Fgenf(w, "%s.put(range.key(), ", variableName)
+						g.Fgenf(w, "%s.put(range.key(), ", collectionName)
 						instantiate(makeResourceName(resource.LogicalName(), suffix))
 						g.Fgen(w, ")")
 					} else if isListRange {
-						g.Fgenf(w, "%s.add(", variableName)
+						g.Fgenf(w, "%s.add(", collectionName)
 						instantiate(makeResourceName(resource.LogicalName(), suffix))
 						g.Fgen(w, ")")
 					} else {
@@ -1741,17 +1743,20 @@ func (g *generator) genResource(w io.Writer, resource *pcl.Resource) {
 				g.Fgenf(w, "%s}\n", g.Indent)
 			}
 
-			if _, isOutputRange := resource.Options.Range.Type().(*model.OutputType); isOutputRange {
-				g.Fgenf(w, "%s%.20v.applyValue(rangeBody -> {\n", g.Indent, rangeExpr)
+			_, isOutputRange := resource.Options.Range.Type().(*model.OutputType)
+			if isOutputRange && (isMapRange || isListRange) {
+				g.Fgenf(w, "%sfinal var %s = %.20v.applyValue(rangeBody -> {\n", g.Indent, variableName, rangeExpr)
 				g.Indented(func() {
-					genLoop("rangeBody")
-					g.Fgenf(w, "%sreturn null;\n", g.Indent)
+					declareCollection("resources")
+					genLoop("rangeBody", "resources")
+					g.Fgenf(w, "%sreturn resources;\n", g.Indent)
 				})
 				g.Fgenf(w, "%s});\n\n", g.Indent)
 			} else {
-				var collection strings.Builder
-				g.Fgenf(&collection, "%.12o", rangeExpr)
-				genLoop(collection.String())
+				declareCollection(variableName)
+				var source strings.Builder
+				g.Fgenf(&source, "%.12o", rangeExpr)
+				genLoop(source.String(), variableName)
 				g.Fgen(w, "\n")
 			}
 		}
