@@ -81,11 +81,11 @@ public class App {
             .booleanMap(sourcePrimitive.booleanMap())
             .build());
 
-        ctx.export("setBoolean", setB.boolean_().applyValue(_v -> _v.orElse(null)));
-        ctx.export("setFloat", setB.float_().applyValue(_v -> _v.orElse(null)));
-        ctx.export("setInteger", setB.integer().applyValue(_v -> _v.orElse(null)));
-        ctx.export("setString", setB.string().applyValue(_v -> _v.orElse(null)));
-        ctx.export("setNumberArray", setB.numberArray().applyValue(_v -> _v.orElse(null)));
-        ctx.export("setBooleanMap", setB.booleanMap().applyValue(_v -> _v.orElse(null)));
+        ctx.export("setBoolean", setB.boolean_());
+        ctx.export("setFloat", setB.float_());
+        ctx.export("setInteger", setB.integer());
+        ctx.export("setString", setB.string());
+        ctx.export("setNumberArray", setB.numberArray());
+        ctx.export("setBooleanMap", setB.booleanMap());
     }
 }

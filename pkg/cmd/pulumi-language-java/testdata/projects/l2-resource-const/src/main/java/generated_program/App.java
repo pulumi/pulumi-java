@@ -20,9 +20,9 @@ public class App {
     public static void stack(Context ctx) {
         var first = new Resource("first");
 
-        ctx.export("kind", first.kind().applyValue(_v -> _v.orElse(null)));
-        ctx.export("flag", first.flag().applyValue(_v -> _v.orElse(null)));
-        ctx.export("count", first.count().applyValue(_v -> _v.orElse(null)));
-        ctx.export("ratio", first.ratio().applyValue(_v -> _v.orElse(null)));
+        ctx.export("kind", first.kind());
+        ctx.export("flag", first.flag());
+        ctx.export("count", first.count());
+        ctx.export("ratio", first.ratio());
     }
 }

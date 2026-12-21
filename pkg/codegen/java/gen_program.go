@@ -1616,7 +1616,9 @@ func (g *generator) genResource(w io.Writer, resource *pcl.Resource) {
 					attributeIdent := names.MakeValidIdentifier(attr.Name)
 					attributeSchemaType := resourceProperties[attr.Name]
 					g.currentResourcePropertyType = attributeSchemaType
-					g.Fgenf(w, "%s.%s(%.v)\n", g.Indent, attributeIdent, attr.Value)
+					g.Fgenf(w, "%s.%s(", g.Indent, attributeIdent)
+					g.genNullableResourceValue(w, attr.Value)
+					g.Fgen(w, ")\n")
 				}
 
 				if !hasCustomResourceOptions(resource) {

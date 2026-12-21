@@ -236,8 +236,25 @@ func (g *generator) genApply(w io.Writer, expr *model.FunctionCallExpression) {
 		method = "apply"
 	}
 
+	// Splats already consume Optional values directly. Other callbacks use PCL's
+	// nullable representation, including comparisons with null.
+	genArg := func(arg model.Expression) {
+		if splat, ok := then.Body.(*model.SplatExpression); ok {
+			if source, ok := splat.Source.(*model.ScopeTraversalExpression); ok && len(source.Traversal) == 1 {
+				for i, parameter := range then.Signature.Parameters {
+					if source.RootName == parameter.Name && applyArgs[i] == arg {
+						g.Fgenf(w, "%.v", arg)
+						return
+					}
+				}
+			}
+		}
+		g.genNullableResourceValue(w, arg)
+	}
+
 	if len(applyArgs) == 1 {
-		g.Fgenf(w, "%.v.%s(%.v)", applyArgs[0], method, then)
+		genArg(applyArgs[0])
+		g.Fgenf(w, ".%s(%.v)", method, then)
 	} else {
 		// Otherwise, generate a call to `Output.tuple(...)`.
 		g.Fgen(w, "Output.tuple(")
@@ -245,7 +262,7 @@ func (g *generator) genApply(w io.Writer, expr *model.FunctionCallExpression) {
 			if i > 0 {
 				g.Fgen(w, ", ")
 			}
-			g.Fgenf(w, "%.v", o)
+			genArg(o)
 		}
 
 		g.Fgenf(w, ").%s(%.v)", method, then)
@@ -1214,7 +1231,18 @@ func (g *generator) GenScopeTraversalExpression(w io.Writer, expr *model.ScopeTr
 	}
 	rootName := names.MakeValidIdentifier(expr.RootName)
 	g.genRelativeTraversal(w, expr.Traversal.SimpleSplit().Rel, expr.Parts, rootName)
-	if isOptionalResourceProperty(expr) {
+}
+
+func (g *generator) genNullableResourceValue(w io.Writer, expr model.Expression) {
+	g.Fgenf(w, "%.v", expr)
+	for {
+		conversion, ok := expr.(*model.FunctionCallExpression)
+		if !ok || conversion.Name != pcl.IntrinsicConvert {
+			break
+		}
+		expr = conversion.Args[0]
+	}
+	if traversal, ok := expr.(*model.ScopeTraversalExpression); ok && isOptionalResourceProperty(traversal) {
 		g.Fgen(w, ".applyValue(_v -> _v.orElse(null))")
 	}
 }
@@ -1242,13 +1270,9 @@ func isOptionalResourceProperty(expr *model.ScopeTraversalExpression) bool {
 func (g *generator) GenSplatExpression(w io.Writer, expr *model.SplatExpression) {
 	sourceType := model.ResolveOutputs(expr.Source.Type())
 	innerType := unwrapOptional(sourceType)
-	if innerType != sourceType {
-		if isListLikeType(innerType) {
-			g.Fgenf(w, "java.util.Optional.ofNullable(%v).orElse(Arrays.asList()).stream()", expr.Source)
-		} else {
-			g.Fgenf(w, "java.util.Optional.ofNullable(%v).stream()", expr.Source)
-		}
-		g.Fgenf(w, ".map(element -> element%.v).collect(Collectors.toList())", expr.Each)
+	if innerType != sourceType && isListLikeType(innerType) {
+		g.Fgenf(w, "%.20v.orElse(Arrays.asList()).stream().map(element -> element%.v).collect(Collectors.toList())",
+			expr.Source, expr.Each)
 		return
 	}
 	g.Fgenf(w, "%.20v.stream().map(element -> element%.v).collect(Collectors.toList())", expr.Source, expr.Each)

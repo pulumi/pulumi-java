@@ -45,8 +45,8 @@ public class App {
                 .build())
             .build());
 
-        ctx.export("setOptionalSplat", setOptional.optionalData().applyValue(_v -> _v.orElse(null)).applyValue(_optionalData -> java.util.Optional.ofNullable(_optionalData).stream().map(element -> element.string()).collect(Collectors.toList())));
-        ctx.export("unsetOptionalSplat", unsetOptional.optionalData().applyValue(_v -> _v.orElse(null)).applyValue(_optionalData -> java.util.Optional.ofNullable(_optionalData).stream().map(element -> element.string()).collect(Collectors.toList())));
+        ctx.export("setOptionalSplat", setOptional.optionalData().applyValue(_optionalData -> _optionalData.stream().map(element -> element.string()).collect(Collectors.toList())));
+        ctx.export("unsetOptionalSplat", unsetOptional.optionalData().applyValue(_optionalData -> _optionalData.stream().map(element -> element.string()).collect(Collectors.toList())));
         var list = new Resource("list", ResourceArgs.builder()
             .data(DataArgs.builder()
                 .build())
@@ -58,13 +58,13 @@ public class App {
                     .build())
             .build());
 
-        ctx.export("listSplat", list.dataList().applyValue(_v -> _v.orElse(null)).applyValue(_dataList -> java.util.Optional.ofNullable(_dataList).orElse(Arrays.asList()).stream().map(element -> element.string()).collect(Collectors.toList())));
+        ctx.export("listSplat", list.dataList().applyValue(_dataList -> _dataList.orElse(Arrays.asList()).stream().map(element -> element.string()).collect(Collectors.toList())));
         var emptyList = new Resource("emptyList", ResourceArgs.builder()
             .data(DataArgs.builder()
                 .build())
             .dataList()
             .build());
 
-        ctx.export("emptyListSplat", emptyList.dataList().applyValue(_v -> _v.orElse(null)).applyValue(_dataList -> java.util.Optional.ofNullable(_dataList).orElse(Arrays.asList()).stream().map(element -> element.string()).collect(Collectors.toList())));
+        ctx.export("emptyListSplat", emptyList.dataList().applyValue(_dataList -> _dataList.orElse(Arrays.asList()).stream().map(element -> element.string()).collect(Collectors.toList())));
     }
 }
