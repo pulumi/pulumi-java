@@ -216,7 +216,6 @@ var expectedFailures = map[string]string{
 	"policy-remediate":                       "test failing",
 	"policy-invalid":                         "https://github.com/pulumi/pulumi-java/issues/1998",
 	"l2-invoke-scalars":                      "not implemented",
-	"l3-range-resource-output-traversal":     "https://github.com/pulumi/pulumi-java/issues/1997",
 	"l2-resource-option-env-var-mappings":    "https://github.com/pulumi/pulumi-java/issues/2006",
 	"l2-module-format":                       "https://github.com/pulumi/pulumi-java/issues/2019",
 	"l2-resource-names":                      "https://github.com/pulumi/pulumi-java/issues/2020",
