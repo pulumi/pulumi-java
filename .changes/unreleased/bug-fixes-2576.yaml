@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: Fix Java programs that refer to resources created by a numeric or list range failing to compile
+time: 2026-12-21T14:59:24.219565965Z
+custom:
+    PR: "2576"
