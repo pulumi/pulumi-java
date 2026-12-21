@@ -1,6 +1,0 @@
-component: codegen
-kind: bug-fixes
-body: Generate compiling code for the readFile, filebase64 and filebase64sha256 builtins in Java programgen
-time: 2026-12-14T00:00:00.000000+00:00
-custom:
-  PR: "2512"

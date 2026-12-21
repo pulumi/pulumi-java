@@ -1,6 +1,0 @@
-component: codegen
-kind: bug-fixes
-body: Support the pulumiResourceName and pulumiResourceType builtins in Java programgen
-time: 2026-12-15T22:11:03.344631573Z
-custom:
-    PR: "2533"

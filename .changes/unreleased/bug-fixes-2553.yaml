@@ -1,6 +1,0 @@
-component: codegen
-kind: bug-fixes
-body: Fix Java programs failing to compile when a config default is computed from an output
-time: 2026-12-17T00:50:59.32605924Z
-custom:
-    PR: "2553"
