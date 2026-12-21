@@ -236,8 +236,25 @@ func (g *generator) genApply(w io.Writer, expr *model.FunctionCallExpression) {
 		method = "apply"
 	}
 
+	// Splats already consume Optional values directly. Other callbacks use PCL's
+	// nullable representation, including comparisons with null.
+	genArg := func(arg model.Expression) {
+		if splat, ok := then.Body.(*model.SplatExpression); ok {
+			if source, ok := splat.Source.(*model.ScopeTraversalExpression); ok && len(source.Traversal) == 1 {
+				for i, parameter := range then.Signature.Parameters {
+					if source.RootName == parameter.Name && applyArgs[i] == arg {
+						g.Fgenf(w, "%.v", arg)
+						return
+					}
+				}
+			}
+		}
+		g.genNullableResourceValue(w, arg)
+	}
+
 	if len(applyArgs) == 1 {
-		g.Fgenf(w, "%.v.%s(%.v)", applyArgs[0], method, then)
+		genArg(applyArgs[0])
+		g.Fgenf(w, ".%s(%.v)", method, then)
 	} else {
 		// Otherwise, generate a call to `Output.tuple(...)`.
 		g.Fgen(w, "Output.tuple(")
@@ -245,7 +262,7 @@ func (g *generator) genApply(w io.Writer, expr *model.FunctionCallExpression) {
 			if i > 0 {
 				g.Fgen(w, ", ")
 			}
-			g.Fgenf(w, "%.v", o)
+			genArg(o)
 		}
 
 		g.Fgenf(w, ").%s(%.v)", method, then)
@@ -1214,6 +1231,40 @@ func (g *generator) GenScopeTraversalExpression(w io.Writer, expr *model.ScopeTr
 	}
 	rootName := names.MakeValidIdentifier(expr.RootName)
 	g.genRelativeTraversal(w, expr.Traversal.SimpleSplit().Rel, expr.Parts, rootName)
+}
+
+func (g *generator) genNullableResourceValue(w io.Writer, expr model.Expression) {
+	g.Fgenf(w, "%.v", expr)
+	for {
+		conversion, ok := expr.(*model.FunctionCallExpression)
+		if !ok || conversion.Name != pcl.IntrinsicConvert {
+			break
+		}
+		expr = conversion.Args[0]
+	}
+	if traversal, ok := expr.(*model.ScopeTraversalExpression); ok && isOptionalResourceProperty(traversal) {
+		g.Fgen(w, ".applyValue(_v -> _v.orElse(null))")
+	}
+}
+
+func isOptionalResourceProperty(expr *model.ScopeTraversalExpression) bool {
+	if len(expr.Traversal) != 2 || len(expr.Parts) != 2 {
+		return false
+	}
+	resource, ok := expr.Parts[0].(*pcl.Resource)
+	if !ok || resource.Options != nil && resource.Options.Range != nil {
+		return false
+	}
+	union, ok := model.ResolveOutputs(model.GetTraversableType(expr.Parts[1])).(*model.UnionType)
+	if !ok {
+		return false
+	}
+	for _, t := range union.ElementTypes {
+		if t == model.NoneType {
+			return true
+		}
+	}
+	return false
 }
 
 func (g *generator) GenSplatExpression(w io.Writer, expr *model.SplatExpression) {
