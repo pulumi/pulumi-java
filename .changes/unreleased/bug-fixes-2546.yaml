@@ -1,6 +1,0 @@
-component: codegen
-kind: bug-fixes
-body: Fix Java programs failing to compile when a resource or type name clashes with a type imported by default
-time: 2026-12-16T18:05:24.889851996Z
-custom:
-    PR: "2546"

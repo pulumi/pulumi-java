@@ -1,6 +1,0 @@
-component: codegen
-kind: bug-fixes
-body: Fix Java programs for resources with a boolean range failing to compile
-time: 2026-12-17T15:55:21.711813438Z
-custom:
-    PR: "2558"

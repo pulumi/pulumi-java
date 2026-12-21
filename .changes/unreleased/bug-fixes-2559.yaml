@@ -1,6 +1,0 @@
-component: sdk
-kind: bug-fixes
-body: Fix resources ranged over a list sharing the same key and resources ranged over a map failing to compile
-time: 2026-12-17T16:44:29.289248789Z
-custom:
-    PR: "2559"

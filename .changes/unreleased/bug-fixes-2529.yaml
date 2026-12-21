@@ -1,6 +1,0 @@
-component: codegen
-kind: bug-fixes
-body: Support the `entries` and `lookup` builtins in Java programgen
-time: 2026-12-15T17:31:11.352978821Z
-custom:
-    PR: "2529"

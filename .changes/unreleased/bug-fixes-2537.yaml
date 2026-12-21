@@ -1,6 +1,0 @@
-component: codegen
-kind: bug-fixes
-body: Generate remoteArchive as a RemoteArchive in Java programgen
-time: 2026-12-16T12:46:33.181253953Z
-custom:
-    PR: "2537"

@@ -1,6 +1,0 @@
-component: codegen
-kind: bug-fixes
-body: Support max and min with an expanded final argument in Java programgen
-time: 2026-12-14T20:49:10.102598386Z
-custom:
-    PR: "2518"

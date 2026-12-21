@@ -1,6 +1,0 @@
-component: codegen
-kind: bug-fixes
-body: Fix references to range.key and range.value in resources with a numeric range in Java programgen
-time: 2026-12-17T09:25:49.017147641Z
-custom:
-    PR: "2555"
