@@ -1,0 +1,52 @@
+{
+  "repo": "pulumi/pulumi-java",
+  "pr_rules": { "binding": "intent", "what_breaks": true },
+  "sensitive": {
+    "migrations": [],
+    "dir_rules": {
+      "secrets": "^\\.github/"
+    }
+  },
+  "bright_lines": [
+    {
+      "name": "Java SDK public type changed",
+      "paths": ["sdk/java/pulumi/api/pulumi.api"],
+      "lines": ["\\bclass com/pulumi/(?!codegen/internal/)"],
+      "why": "customers' programs and generated SDKs compile against this API, and a version on Maven Central can't be taken back"
+    },
+    {
+      "name": "Java SDK public member changed",
+      "paths": [
+        "sdk/java/pulumi/src/main/java/com/pulumi/[!c]*",
+        "sdk/java/pulumi/src/main/java/com/pulumi/c[!o]*",
+        "sdk/java/pulumi/src/main/java/com/pulumi/co[!d]*"
+      ],
+      "lines": ["^\\s*(public|protected)\\b"],
+      "why": "customers' programs and generated SDKs compile against this API, and a version on Maven Central can't be taken back"
+    },
+    {
+      "name": "Protobuf source changed",
+      "paths": ["pulumi", ".gitmodules"],
+      "lines": ["\\S"],
+      "why": "the pulumi submodule supplies the protobuf definitions, which set the gRPC interface with the engine"
+    },
+    {
+      "name": "Release tooling changed",
+      "paths": [".goreleaser.yml", "scripts/*", "sdk/java/*.gradle", "sdk/java/gradle.properties"],
+      "lines": ["\\S"],
+      "why": "these files build, sign and publish the binaries and the Java SDK that customers download"
+    }
+  ],
+  "seats": {
+    "impact": { "guidance": "seats/impact.md" },
+    "architecture": { "guidance": "seats/architecture.md" }
+  },
+  "risk_levels": {
+    "bounded/silent/recoverable": "MED",
+    "bounded/silent/revert": "MED",
+    "broad/loud/revert": "MED",
+    "broad/noticeable/revert": "MED",
+    "broad/silent/revert": "MED"
+  },
+  "ship_policy": { "merge": "med-clean" }
+}
