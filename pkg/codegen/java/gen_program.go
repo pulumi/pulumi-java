@@ -1720,26 +1720,40 @@ func (g *generator) genResource(w io.Writer, resource *pcl.Resource) {
 			} else if isListRange {
 				g.Fgenf(w, "%sfinal var %s = new ArrayList<%s>();\n", g.Indent, variableName, resourceTypeName)
 			}
-			// wrap into range collection
-			g.Fgenf(w, "%sfor (var range : KeyedValue.of(%.12o)) {\n", g.Indent, rangeExpr)
+			genLoop := func(collection string) {
+				g.Fgenf(w, "%sfor (var range : KeyedValue.of(%s)) {\n", g.Indent, collection)
+				g.Indented(func() {
+					suffix := "range.key()"
+					g.Fgenf(w, "%s", g.Indent)
+					if isMapRange {
+						g.Fgenf(w, "%s.put(range.key(), ", variableName)
+						instantiate(makeResourceName(resource.LogicalName(), suffix))
+						g.Fgen(w, ")")
+					} else if isListRange {
+						g.Fgenf(w, "%s.add(", variableName)
+						instantiate(makeResourceName(resource.LogicalName(), suffix))
+						g.Fgen(w, ")")
+					} else {
+						instantiate(makeResourceName(resource.LogicalName(), suffix))
+					}
+					g.Fgenf(w, ";\n")
+				})
+				g.Fgenf(w, "%s}\n", g.Indent)
+			}
 
-			g.Indented(func() {
-				suffix := "range.key()"
-				g.Fgenf(w, "%s", g.Indent)
-				if isMapRange {
-					g.Fgenf(w, "%s.put(range.key(), ", variableName)
-					instantiate(makeResourceName(resource.LogicalName(), suffix))
-					g.Fgen(w, ")")
-				} else if isListRange {
-					g.Fgenf(w, "%s.add(", variableName)
-					instantiate(makeResourceName(resource.LogicalName(), suffix))
-					g.Fgen(w, ")")
-				} else {
-					instantiate(makeResourceName(resource.LogicalName(), suffix))
-				}
-				g.Fgenf(w, ";\n")
-			})
-			g.Fgenf(w, "%s}\n\n", g.Indent)
+			if _, isOutputRange := resource.Options.Range.Type().(*model.OutputType); isOutputRange {
+				g.Fgenf(w, "%s%.20v.applyValue(rangeBody -> {\n", g.Indent, rangeExpr)
+				g.Indented(func() {
+					genLoop("rangeBody")
+					g.Fgenf(w, "%sreturn null;\n", g.Indent)
+				})
+				g.Fgenf(w, "%s});\n\n", g.Indent)
+			} else {
+				var collection strings.Builder
+				g.Fgenf(&collection, "%.12o", rangeExpr)
+				genLoop(collection.String())
+				g.Fgen(w, "\n")
+			}
 		}
 
 	} else {
