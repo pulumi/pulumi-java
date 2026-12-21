@@ -757,7 +757,31 @@ func (g *generator) GenIndexExpression(w io.Writer, expr *model.IndexExpression)
 		g.Fgenf(w, "%v.get(%v)", expr.Collection, expr.Key)
 		return
 	}
+	if isListLikeType(unwrapOptional(model.ResolveOutputs(expr.Collection.Type()))) {
+		if g.isStringRangeKey(expr.Key) {
+			g.Fgenf(w, "%v.get(Integer.parseInt(%v))", expr.Collection, expr.Key)
+		} else {
+			g.Fgenf(w, "%v.get(%v)", expr.Collection, expr.Key)
+		}
+		return
+	}
 	g.Fgenf(w, "%v[%v]", expr.Collection, expr.Key)
+}
+
+func (g *generator) isStringRangeKey(expr model.Expression) bool {
+	traversal, ok := expr.(*model.ScopeTraversalExpression)
+	if !ok || traversal.RootName != rangeVariableName || g.numericRangeIndex != "" {
+		return false
+	}
+	if _, ok := g.forVariableSubstitutions[rangeVariableName]; ok {
+		return false
+	}
+	rel := traversal.Traversal.SimpleSplit().Rel
+	if len(rel) != 1 {
+		return false
+	}
+	attr, ok := rel[0].(hcl.TraverseAttr)
+	return ok && attr.Name == "key"
 }
 
 func (g *generator) genStringLiteral(w io.Writer, v string) {

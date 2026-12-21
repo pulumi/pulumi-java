@@ -24,17 +24,19 @@ public class App {
         final var itemList = config.requireObject("itemList", com.pulumi.core.TypeShape.list(String.class));
         final var itemMap = config.requireObject("itemMap", com.pulumi.core.TypeShape.map(String.class, String.class));
         final var createBool = config.requireBoolean("createBool");
+        final var numResource = new ArrayList<Target>();
         for (var i = 0; i < numItems; i++) {
-            new Target("numResource-" + i, TargetArgs.builder()
+            numResource.add(new Target("numResource-" + i, TargetArgs.builder()
                 .name(String.format("num-%s", i))
-                .build());
+                .build()));
 
         
 }
+        final var listResource = new ArrayList<Target>();
         for (var range : KeyedValue.of(itemList)) {
-            new Target("listResource-" + range.key(), TargetArgs.builder()
+            listResource.add(new Target("listResource-" + range.key(), TargetArgs.builder()
                 .name(String.format("%s:%s", range.key(), range.value()))
-                .build());
+                .build()));
         }
 
         final var mapResource = new java.util.HashMap<String, Target>();

@@ -21,10 +21,11 @@ public class App {
     public static void stack(Context ctx) {
         final var config = ctx.config();
         final var prefix = config.require("prefix");
+        final var item = new ArrayList<Target>();
         for (var i = 0; i < 2; i++) {
-            new Target("item-" + i, TargetArgs.builder()
+            item.add(new Target("item-" + i, TargetArgs.builder()
                 .name(String.format("%s-%s", prefix, i))
-                .build());
+                .build()));
 
         
 }

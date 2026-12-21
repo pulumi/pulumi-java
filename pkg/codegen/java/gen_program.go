@@ -1668,14 +1668,15 @@ func (g *generator) genResource(w io.Writer, resource *pcl.Resource) {
 			g.Fgenf(w, " : null;\n\n")
 		} else if isNumericRange {
 			// numeric range
+			g.Fgenf(w, "%sfinal var %s = new ArrayList<%s>();\n", g.Indent, variableName, resourceTypeName)
 			g.Fgenf(w, "%sfor (var i = 0; i < %.12o; i++) {\n", g.Indent, rangeExpr)
 			g.Indented(func() {
 				// register each resource
-				g.Fgenf(w, "%s", g.Indent)
+				g.Fgenf(w, "%s%s.add(", g.Indent, variableName)
 				g.numericRangeIndex = "i"
 				instantiate(makeResourceName(resource.LogicalName(), "i"))
 				g.numericRangeIndex = ""
-				g.Fgenf(w, ";\n\n")
+				g.Fgenf(w, ");\n\n")
 			})
 			g.Fgenf(w, "%s\n}\n", g.Indent)
 
@@ -1712,9 +1713,12 @@ func (g *generator) genResource(w io.Writer, resource *pcl.Resource) {
 			}
 
 			_, isMapRange := rangeType.(*model.MapType)
+			isListRange := isListLikeType(rangeType)
 			if isMapRange {
 				g.Fgenf(w, "%sfinal var %s = new java.util.HashMap<String, %s>();\n",
 					g.Indent, variableName, resourceTypeName)
+			} else if isListRange {
+				g.Fgenf(w, "%sfinal var %s = new ArrayList<%s>();\n", g.Indent, variableName, resourceTypeName)
 			}
 			// wrap into range collection
 			g.Fgenf(w, "%sfor (var range : KeyedValue.of(%.12o)) {\n", g.Indent, rangeExpr)
@@ -1724,6 +1728,10 @@ func (g *generator) genResource(w io.Writer, resource *pcl.Resource) {
 				g.Fgenf(w, "%s", g.Indent)
 				if isMapRange {
 					g.Fgenf(w, "%s.put(range.key(), ", variableName)
+					instantiate(makeResourceName(resource.LogicalName(), suffix))
+					g.Fgen(w, ")")
+				} else if isListRange {
+					g.Fgenf(w, "%s.add(", variableName)
 					instantiate(makeResourceName(resource.LogicalName(), suffix))
 					g.Fgen(w, ")")
 				} else {
