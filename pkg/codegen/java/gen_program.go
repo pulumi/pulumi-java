@@ -1563,6 +1563,26 @@ func constPropertyNames(properties []*schema.Property) map[string]bool {
 	return constProperties
 }
 
+// Object overloads accept Output<Optional<T>> directly; serialization handles both
+// wrappers. Use the SDK's type mapping, including union deduplication, to identify them.
+func resourceInputIsObject(resource *pcl.Resource, typ schema.Type) bool {
+	if typ == nil || resource.Schema == nil || resource.Schema.PackageReference == nil {
+		return false
+	}
+	pkg := resource.Schema.PackageReference
+	def, err := pkg.Definition()
+	contract.AssertNoErrorf(err, "failed to get package definition for %s", resource.Schema.Token)
+	contract.AssertNoErrorf(def.ImportLanguages(map[string]schema.Language{"java": Importer}),
+		"failed to import Java package metadata")
+	info, _ := def.Language["java"].(PackageInfo)
+	mod := &modContext{
+		pkg: pkg, packages: info.Packages, basePackageName: info.BasePackageOrDefault(),
+	}
+	target := mod.typeStringRecHelper(newPseudoClassFileContext(), codegen.UnwrapType(typ),
+		inputsQualifier, true, false, true)
+	return target.Type.Equal(names.Object)
+}
+
 func (g *generator) genResource(w io.Writer, resource *pcl.Resource) {
 	resourceTypeName := g.resourceTypeName(resource)
 	resourceArgs := g.resourceArgsTypeName(resource)
@@ -1617,7 +1637,11 @@ func (g *generator) genResource(w io.Writer, resource *pcl.Resource) {
 					attributeSchemaType := resourceProperties[attr.Name]
 					g.currentResourcePropertyType = attributeSchemaType
 					g.Fgenf(w, "%s.%s(", g.Indent, attributeIdent)
-					g.genNullableResourceValue(w, attr.Value)
+					if resourceInputIsObject(resource, attributeSchemaType) {
+						g.Fgenf(w, "%.v", attr.Value)
+					} else {
+						g.genNullableResourceValue(w, attr.Value)
+					}
 					g.Fgen(w, ")\n")
 				}
 

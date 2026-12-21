@@ -9,9 +9,46 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/codegen/hcl2/model"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/hcl2/model/format"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/pcl"
+	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
 	"github.com/stretchr/testify/assert"
 	"github.com/zclconf/go-cty/cty"
 )
+
+func TestResourceInputIsObject(t *testing.T) {
+	t.Parallel()
+	pkg := (&schema.Package{Name: "test"}).Reference()
+	resource := &pcl.Resource{Schema: &schema.Resource{Token: "test:index:Resource", PackageReference: pkg}}
+	object := func(name string) schema.Type {
+		return &schema.ObjectType{Token: "test:index:" + name, PackageReference: pkg}
+	}
+	for _, tt := range []struct {
+		name string
+		typ  schema.Type
+		want bool
+	}{
+		{"any", schema.AnyType, true},
+		{"optional any input", &schema.OptionalType{ElementType: &schema.InputType{ElementType: schema.AnyType}}, true},
+		{"string", schema.StringType, false},
+		{"object", object("A"), false},
+		{"array of any", &schema.ArrayType{ElementType: schema.AnyType}, false},
+		{"two alternatives", &schema.UnionType{ElementTypes: []schema.Type{schema.StringType, schema.BoolType}}, false},
+		{"three primitives", &schema.UnionType{ElementTypes: []schema.Type{
+			schema.StringType, schema.BoolType, schema.NumberType,
+		}}, true},
+		{"three objects", &schema.UnionType{ElementTypes: []schema.Type{object("A"), object("B"), object("C")}}, true},
+		{"duplicate alternatives", &schema.UnionType{ElementTypes: []schema.Type{
+			schema.StringType, schema.BoolType, schema.StringType,
+		}}, false},
+		{"alias alternatives", &schema.UnionType{ElementTypes: []schema.Type{
+			schema.StringType, schema.BoolType,
+			&schema.TokenType{Token: "test:index:Alias", UnderlyingType: schema.StringType},
+		}}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, resourceInputIsObject(resource, tt.typ))
+		})
+	}
+}
 
 func TestOptionalResourceValueContexts(t *testing.T) {
 	t.Parallel()
