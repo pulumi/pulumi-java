@@ -466,7 +466,9 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 			g.Fgenf(w, "%.20v.Select((v, k)", expr.Args[0])
 			g.Fgenf(w, " => new { Key = k, Value = v })")
 		default:
-			g.Fgenf(w, "entries(%.v)", expr.Args[0])
+			g.Fgen(w, "entries(")
+			g.genMapArg(w, expr.Args[0])
+			g.Fgen(w, ")")
 		}
 	case "fileArchive":
 		isTemplate, templateParts := isTemplatePathString(expr.Args[0])
@@ -603,15 +605,19 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 		g.Fprint(w, ")")
 	case "join":
 		g.Fgenf(w, "String.join(%v, %v)", expr.Args[0], expr.Args[1])
-	case "length":
+	case lengthBuiltin:
 		argType := model.ResolveOutputs(expr.Args[0].Type())
 		if model.StringType.AssignableFrom(argType) {
 			g.Fgenf(w, "Strings.length(%.v)", expr.Args[0])
+		} else if isSchemaObject(expr.Args[0]) {
+			g.Fgenf(w, "toMap(%.v).size()", expr.Args[0])
 		} else {
 			g.Fgenf(w, "%.20v.size()", expr.Args[0])
 		}
 	case "lookup":
-		g.Fgenf(w, "lookup(%.v, %.v, %.v)", expr.Args[0], expr.Args[1], expr.Args[2])
+		g.Fgen(w, "lookup(")
+		g.genMapArg(w, expr.Args[0])
+		g.Fgenf(w, ", %.v, %.v)", expr.Args[1], expr.Args[2])
 	case "range":
 		g.genRange(w, expr, false)
 	case "readFile":
@@ -887,7 +893,7 @@ func toFloat64(v interface{}) (float64, bool) {
 // pulumiEnumImport returns the fully-qualified Java name of an enum type.
 func pulumiEnumImport(pkg, module, typeName, namespace string) string {
 	if namespace == "" {
-		namespace = "pulumi"
+		namespace = pulumiToken
 	}
 	if ignoreModule(module) {
 		return "com." + sanitizeImport(namespace) + "." + sanitizeImport(pkg) + ".enums." + typeName
@@ -1196,6 +1202,30 @@ func (g *generator) isMapLikeType(t model.Type) bool {
 		return g.objectLiteralTypes[objType]
 	}
 	return t == model.DynamicType
+}
+
+func isSchemaObject(expr model.Expression) bool {
+	if call, ok := expr.(*model.FunctionCallExpression); ok && call.Name == pcl.IntrinsicConvert {
+		expr = call.Args[0]
+	}
+	objType, ok := unwrapOptional(model.ResolveOutputs(expr.Type())).(*model.ObjectType)
+	if !ok {
+		return false
+	}
+	for _, annotation := range objType.Annotations {
+		if _, ok := annotation.(*schema.ObjectType); ok {
+			return true
+		}
+	}
+	return false
+}
+
+func (g *generator) genMapArg(w io.Writer, expr model.Expression) {
+	if isSchemaObject(expr) {
+		g.Fgenf(w, "toMap(%.v)", expr)
+	} else {
+		g.Fgenf(w, "%.v", expr)
+	}
 }
 
 // isListLikeType reports whether numeric indexing on a value of this PCL type

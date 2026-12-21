@@ -1,9 +1,14 @@
 package com.pulumi.codegen.internal;
 
+import com.pulumi.core.TypeShape;
+import com.pulumi.core.annotations.CustomType;
+
+import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 
 public class Maps {
@@ -22,5 +27,32 @@ public class Maps {
     @SuppressWarnings("unchecked")
     public static <V> V lookup(Map<String, ?> map, String key, V defaultValue) {
         return map.containsKey(key) ? (V) map.get(key) : defaultValue;
+    }
+
+    public static Map<String, Object> toMap(Object object) {
+        var type = object.getClass();
+        var builderType = TypeShape.of(type).getAnnotatedClass(CustomType.Builder.class);
+        var result = new LinkedHashMap<String, Object>();
+        for (var setter : builderType.getDeclaredMethods()) {
+            var annotation = setter.getAnnotation(CustomType.Setter.class);
+            if (annotation == null) {
+                continue;
+            }
+            Object value;
+            try {
+                value = type.getMethod(setter.getName()).invoke(object);
+            } catch (NoSuchMethodException | IllegalAccessException | InvocationTargetException ex) {
+                throw new IllegalStateException(String.format("Unexpected exception: %s", ex.getMessage()), ex);
+            }
+            if (value instanceof Optional) {
+                value = ((Optional<?>) value).orElse(null);
+            }
+            if (value == null) {
+                continue;
+            }
+            var name = annotation.value().isBlank() ? setter.getName() : annotation.value();
+            result.put(name, value);
+        }
+        return result;
     }
 }

@@ -8,4 +8,5 @@ const (
 	intrinsicOutput = "__output"
 
 	entriesBuiltin = "entries"
+	lengthBuiltin  = "length"
 )
