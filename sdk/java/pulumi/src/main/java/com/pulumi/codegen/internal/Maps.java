@@ -2,6 +2,7 @@ package com.pulumi.codegen.internal;
 
 import com.pulumi.core.TypeShape;
 import com.pulumi.core.annotations.CustomType;
+import com.pulumi.serialization.internal.Converter;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
@@ -30,12 +31,17 @@ public class Maps {
     }
 
     public static Map<String, Object> toMap(Object object) {
+        if (object instanceof Optional) {
+            object = ((Optional<?>) object).orElse(null);
+        }
+        var result = new LinkedHashMap<String, Object>();
+        if (object == null) {
+            return result;
+        }
         var type = object.getClass();
         var builderType = TypeShape.of(type).getAnnotatedClass(CustomType.Builder.class);
-        var result = new LinkedHashMap<String, Object>();
         for (var setter : builderType.getDeclaredMethods()) {
-            var annotation = setter.getAnnotation(CustomType.Setter.class);
-            if (annotation == null) {
+            if (!setter.isAnnotationPresent(CustomType.Setter.class)) {
                 continue;
             }
             Object value;
@@ -50,8 +56,7 @@ public class Maps {
             if (value == null) {
                 continue;
             }
-            var name = annotation.value().isBlank() ? setter.getName() : annotation.value();
-            result.put(name, value);
+            result.put(Converter.extractSetterName(setter), value);
         }
         return result;
     }

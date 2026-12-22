@@ -769,7 +769,7 @@ public class Converter {
         ));
     }
 
-    static String extractSetterName(Method method) {
+    public static String extractSetterName(Method method) {
         // we cannot just use parameter.getName(),
         // because it will be different at runtime e.g. 'arg0', 'arg1', etc.
         // also codegen must escape the names in edge cases, e.g. 'default_'
