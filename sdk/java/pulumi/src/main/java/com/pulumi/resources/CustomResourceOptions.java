@@ -48,10 +48,11 @@ public final class CustomResourceOptions extends ResourceOptions implements Copy
             @Nullable String pluginDownloadURL,
             @Nullable List<String> hideDiffs,
             @Nullable List<Resource> replaceWith,
-            @Nullable Output<?> replacementTrigger
+            @Nullable Output<?> replacementTrigger,
+            @Nullable Resource deletedWith
     ) {
         super(id, parent, dependsOn, protect, ignoreChanges, version, provider, customTimeouts,
-              resourceTransformations, aliases, urn, replaceOnChanges, retainOnDelete, pluginDownloadURL, hideDiffs, replaceWith, replacementTrigger);
+              resourceTransformations, aliases, urn, replaceOnChanges, retainOnDelete, pluginDownloadURL, hideDiffs, replaceWith, replacementTrigger, deletedWith);
         this.deleteBeforeReplace = deleteBeforeReplace;
         this.additionalSecretOutputs = additionalSecretOutputs;
         this.importId = importId;
@@ -168,7 +169,8 @@ public final class CustomResourceOptions extends ResourceOptions implements Copy
                 this.pluginDownloadURL,
                 this.hideDiffs,
                 copyNullableList(this.replaceWith),
-                this.replacementTrigger
+                this.replacementTrigger,
+                this.deletedWith
         );
     }
 

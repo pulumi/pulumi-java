@@ -1148,6 +1148,9 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
                                                                                                     var replaceWithUrnFutures = options.getReplaceWith().stream()
                                                                                                             .map(resource -> Internal.of(resource.urn()).getValueOrDefault(""))
                                                                                                             .collect(Collectors.toList());
+                                                                                                    var deletedWithUrnFuture = options.getDeletedWith()
+                                                                                                            .map(resource -> Internal.of(resource.urn()).getValueOrDefault(""))
+                                                                                                            .orElse(CompletableFuture.completedFuture(""));
 
                                                                                                     CompletableFuture<Value> replacementTriggerValueFuture;
                                                                                                     CompletableFuture<ImmutableSet<String>> replacementTriggerDepsFuture;
@@ -1182,7 +1185,7 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
                                                                                                                             .collect(ImmutableList.toImmutableList());
 
                                                                                                                     return replacementTriggerValueFuture.thenCompose(replacementTriggerValue -> {
-                                                                                                                        return replacementTriggerDepsFuture.thenApply(replacementTriggerDeps -> {
+                                                                                                                        return replacementTriggerDepsFuture.thenCombine(deletedWithUrnFuture, (replacementTriggerDeps, deletedWithUrn) -> {
                                                                                                                             var mergedDeps = Sets.union(allDirectDependencyUrns, replacementTriggerDeps).immutableCopy();
                                                                                                                             return new PrepareResult(
                                                                                                                                     serializedProps,
@@ -1193,7 +1196,8 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
                                                                                                                                     propertyToDirectDependencyUrns,
                                                                                                                                     aliases,
                                                                                                                                     replaceWithUrns,
-                                                                                                                                    replacementTriggerValue
+                                                                                                                                    replacementTriggerValue,
+                                                                                                                                    deletedWithUrn
                                                                                                                             );
                                                                                                                         });
                                                                                                                     });
@@ -1322,6 +1326,7 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
         public final ImmutableList<String> replaceWithUrns;
         @Nullable
         public final Value replacementTrigger;
+        public final String deletedWithUrn;
 
         public PrepareResult(
                 Struct serializedProps,
@@ -1332,7 +1337,8 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
                 ImmutableMap<String, ImmutableSet<String>> propertyToDirectDependencyUrns,
                 ImmutableList<Alias> aliases,
                 ImmutableList<String> replaceWithUrns,
-                @Nullable Value replacementTrigger
+                @Nullable Value replacementTrigger,
+                @Nullable String deletedWithUrn
         ) {
             this.serializedProps = Objects.requireNonNull(serializedProps);
             this.parentUrn = Objects.requireNonNull(parentUrn);
@@ -1343,6 +1349,7 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
             this.aliases = Objects.requireNonNull(aliases);
             this.replaceWithUrns = Objects.requireNonNull(replaceWithUrns);
             this.replacementTrigger = replacementTrigger;
+            this.deletedWithUrn = deletedWithUrn == null ? "" : deletedWithUrn;
         }
     }
 
@@ -1772,6 +1779,7 @@ public class DeploymentImpl extends DeploymentInstanceHolder implements Deployme
             request.addAllAliases(prepareResult.aliases);
             request.addAllDependencies(prepareResult.allDirectDependencyUrns);
             request.addAllReplaceWith(prepareResult.replaceWithUrns);
+            request.setDeletedWith(prepareResult.deletedWithUrn);
             if (prepareResult.replacementTrigger != null) {
                 request.setReplacementTrigger(prepareResult.replacementTrigger);
             }

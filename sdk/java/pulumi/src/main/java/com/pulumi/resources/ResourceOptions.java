@@ -51,6 +51,8 @@ public abstract class ResourceOptions {
     protected List<Resource> replaceWith;
     @Nullable
     protected Output<?> replacementTrigger;
+    @Nullable
+    protected Resource deletedWith;
 
     protected ResourceOptions() { /* empty */ }
 
@@ -71,7 +73,8 @@ public abstract class ResourceOptions {
             @Nullable String pluginDownloadURL,
             @Nullable List<String> hideDiffs,
             @Nullable List<Resource> replaceWith,
-            @Nullable Output<?> replacementTrigger
+            @Nullable Output<?> replacementTrigger,
+            @Nullable Resource deletedWith
     ) {
         this.id = id;
         this.parent = parent;
@@ -90,6 +93,7 @@ public abstract class ResourceOptions {
         this.hideDiffs = hideDiffs;
         this.replaceWith = replaceWith;
         this.replacementTrigger = replacementTrigger;
+        this.deletedWith = deletedWith;
     }
 
     @SuppressWarnings("unchecked")
@@ -365,6 +369,16 @@ public abstract class ResourceOptions {
             //noinspection unchecked
             return (B) this;
         }
+
+        /**
+         * If set, the providers Delete method will not be called for this resource
+         * if the specified resource is being deleted as well.
+         */
+        public B deletedWith(@Nullable Resource deletedWith) {
+            options.deletedWith = deletedWith;
+            //noinspection unchecked
+            return (B) this;
+        }
     }
 
     /**
@@ -500,6 +514,13 @@ public abstract class ResourceOptions {
         return Optional.ofNullable(this.replacementTrigger);
     }
 
+    /**
+     * @see Builder#deletedWith(Resource)
+     */
+    public Optional<Resource> getDeletedWith() {
+        return Optional.ofNullable(this.deletedWith);
+    }
+
 
     @InternalUse
     protected static <T extends ResourceOptions> T mergeSharedOptions(T options1, T options2) {
@@ -529,6 +550,7 @@ public abstract class ResourceOptions {
         options1.dependsOn = Output.concatList(options1.dependsOn, options2.dependsOn);
         options1.replaceWith = mergeNullableList(options1.replaceWith, options2.replaceWith);
         options1.replacementTrigger = options2.replacementTrigger == null ? options1.replacementTrigger : options2.replacementTrigger;
+        options1.deletedWith = options2.deletedWith == null ? options1.deletedWith : options2.deletedWith;
 
         // Override the ID if one was specified for consistency with other language SDKs.
         options1.id = id == null ? options1.id : id;

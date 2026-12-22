@@ -1,0 +1,6 @@
+component: codegen
+kind: improvements
+body: Support the `deletedWith` resource option in program generation
+time: 2026-12-22T11:34:46.064247369Z
+custom:
+    PR: "2582"

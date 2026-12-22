@@ -5,8 +5,9 @@ import com.pulumi.Pulumi;
 import com.pulumi.core.Output;
 import com.pulumi.simple.Resource;
 import com.pulumi.simple.ResourceArgs;
-import java.util.List;
+import com.pulumi.resources.CustomResourceOptions;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Map;
 import java.io.File;
 import java.nio.file.Files;
@@ -24,7 +25,9 @@ public class App {
 
         var deletedWith = new Resource("deletedWith", ResourceArgs.builder()
             .value(true)
-            .build());
+            .build(), CustomResourceOptions.builder()
+                .deletedWith(target)
+                .build());
 
         var notDeletedWith = new Resource("notDeletedWith", ResourceArgs.builder()
             .value(true)
