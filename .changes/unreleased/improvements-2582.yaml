@@ -1,0 +1,6 @@
+component: sdk
+kind: improvements
+body: Add the `deletedWith` resource option
+time: 2026-12-22T11:34:54.518223717Z
+custom:
+    PR: "2582"
