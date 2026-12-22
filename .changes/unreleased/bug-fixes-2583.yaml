@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: Fix generated programs failing to compile or comparing incorrectly when reading optional properties of output objects
+time: 2026-12-22T14:22:59.659877126Z
+custom:
+    PR: "2583"
