@@ -121,6 +121,21 @@ func (g *generator) GenAnonymousFunctionExpression(w io.Writer, expr *model.Anon
 }
 
 func (g *generator) GenBinaryOpExpression(w io.Writer, expr *model.BinaryOpExpression) {
+	if expr.Operation == hclsyntax.OpEqual || expr.Operation == hclsyntax.OpNotEqual {
+		collection := expr.LeftOperand
+		if isNullLiteral(collection) {
+			collection = expr.RightOperand
+		} else if !isNullLiteral(expr.RightOperand) {
+			collection = nil
+		}
+		if collection != nil && getterDefaultsToEmpty(collection) {
+			if expr.Operation == hclsyntax.OpNotEqual {
+				g.Fgen(w, "!")
+			}
+			g.Fgenf(w, "%.20v.isEmpty()", collection)
+			return
+		}
+	}
 	if (expr.Operation == hclsyntax.OpEqual || expr.Operation == hclsyntax.OpNotEqual) &&
 		(unwrapOptional(expr.LeftOperand.Type()).Equals(model.StringType) ||
 			unwrapOptional(expr.RightOperand.Type()).Equals(model.StringType)) {
@@ -1174,6 +1189,9 @@ func (g *generator) genRelativeTraversal(w io.Writer, traversal hcl.Traversal,
 			} else {
 				// Match the getter names the SDK generator emits, which escape Java keywords (default -> default_).
 				g.Fgenf(w, ".%s()", names.Ident(key.AsString()).AsProperty().Getter())
+				if prop, ok := outputObjectProperty(sourceType, key.AsString()); ok && getterReturnsOptional(prop) {
+					g.Fgen(w, ".orElse(null)")
+				}
 			}
 		case cty.Number:
 			idx, _ := key.AsBigFloat().Int64()
@@ -1261,6 +1279,72 @@ func unwrapOptional(t model.Type) model.Type {
 		return t
 	}
 	return inner
+}
+
+func outputObjectProperty(t model.Type, name string) (*schema.Property, bool) {
+	objType, ok := t.(*model.ObjectType)
+	if !ok {
+		return nil, false
+	}
+	schemaType, ok := model.GetObjectTypeAnnotation[*schema.ObjectType](objType)
+	if !ok || schemaType.IsInputShape() {
+		return nil, false
+	}
+	if _, isResource := model.GetObjectTypeAnnotation[*pcl.ResourceAnnotation](objType); isResource {
+		return nil, false
+	}
+	return schemaType.Property(name)
+}
+
+func getterReturnsOptional(prop *schema.Property) bool {
+	optional, ok := prop.Type.(*schema.OptionalType)
+	if !ok {
+		return false
+	}
+	switch optional.ElementType.(type) {
+	case *schema.ArrayType, *schema.MapType:
+		return false
+	}
+	return true
+}
+
+func isNullLiteral(expr model.Expression) bool {
+	literal, ok := expr.(*model.LiteralValueExpression)
+	return ok && literal.Value.IsNull()
+}
+
+func getterDefaultsToEmpty(expr model.Expression) bool {
+	var traversal hcl.Traversal
+	var parts []model.Traversable
+	switch expr := expr.(type) {
+	case *model.ScopeTraversalExpression:
+		traversal, parts = expr.Traversal.SimpleSplit().Rel, expr.Parts
+	case *model.RelativeTraversalExpression:
+		traversal, parts = expr.Traversal, expr.Parts
+	default:
+		return false
+	}
+	if len(traversal) == 0 || len(parts) < len(traversal)+1 {
+		return false
+	}
+	attr, ok := traversal[len(traversal)-1].(hcl.TraverseAttr)
+	if !ok {
+		return false
+	}
+	sourceType := unwrapOptional(model.GetTraversableType(parts[len(traversal)-1]))
+	prop, ok := outputObjectProperty(sourceType, attr.Name)
+	if !ok {
+		return false
+	}
+	optional, ok := prop.Type.(*schema.OptionalType)
+	if !ok {
+		return false
+	}
+	switch optional.ElementType.(type) {
+	case *schema.ArrayType, *schema.MapType:
+		return true
+	}
+	return false
 }
 
 func (g *generator) GenRelativeTraversalExpression(w io.Writer, expr *model.RelativeTraversalExpression) {
