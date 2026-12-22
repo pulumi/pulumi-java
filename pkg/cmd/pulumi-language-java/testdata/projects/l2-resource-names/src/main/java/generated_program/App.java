@@ -11,8 +11,8 @@ import com.pulumi.names.ResList;
 import com.pulumi.names.ResListArgs;
 import com.pulumi.names.ResResource;
 import com.pulumi.names.ResResourceArgs;
-import java.util.List;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Map;
 import java.io.File;
 import java.nio.file.Files;
@@ -37,6 +37,14 @@ public class App {
             .build());
 
         var res4 = new ResResource("res4", ResResourceArgs.builder()
+            .value(true)
+            .build());
+
+        var res5 = new com.pulumi.names.mod.Res("res5", com.pulumi.names.mod.ResArgs.builder()
+            .value(true)
+            .build());
+
+        var res6 = new com.pulumi.names.mod_nested.Res("res6", com.pulumi.names.mod_nested.ResArgs.builder()
             .value(true)
             .build());
 
