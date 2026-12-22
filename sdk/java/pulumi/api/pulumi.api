@@ -2761,7 +2761,6 @@ public class com/pulumi/resources/ComponentResource$ComponentResourceInternal : 
 
 public final class com/pulumi/resources/ComponentResourceOptions : com/pulumi/resources/ResourceOptions, com/pulumi/core/internal/Copyable {
 	public static final field Empty Lcom/pulumi/resources/ComponentResourceOptions;
-	public fun <init> (Lcom/pulumi/core/Output;Lcom/pulumi/resources/Resource;Lcom/pulumi/core/Output;Ljava/lang/Boolean;Ljava/util/List;Ljava/lang/String;Lcom/pulumi/resources/CustomTimeouts;Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/util/List;Ljava/lang/Boolean;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lcom/pulumi/core/Output;)V
 	public fun <init> (Lcom/pulumi/core/Output;Lcom/pulumi/resources/Resource;Lcom/pulumi/core/Output;Ljava/lang/Boolean;Ljava/util/List;Ljava/lang/String;Lcom/pulumi/resources/CustomTimeouts;Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/util/List;Ljava/lang/Boolean;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lcom/pulumi/core/Output;Lcom/pulumi/resources/Resource;)V
 	public static fun builder ()Lcom/pulumi/resources/ComponentResourceOptions$Builder;
 	public synthetic fun copy ()Lcom/pulumi/core/internal/Copyable;
@@ -2996,7 +2995,6 @@ public abstract class com/pulumi/resources/ResourceOptions {
 	protected field urn Ljava/lang/String;
 	protected field version Ljava/lang/String;
 	protected fun <init> ()V
-	protected fun <init> (Lcom/pulumi/core/Output;Lcom/pulumi/resources/Resource;Lcom/pulumi/core/Output;Ljava/lang/Boolean;Ljava/util/List;Ljava/lang/String;Lcom/pulumi/resources/ProviderResource;Lcom/pulumi/resources/CustomTimeouts;Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/util/List;Ljava/lang/Boolean;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Lcom/pulumi/core/Output;)V
 	protected fun <init> (Lcom/pulumi/core/Output;Lcom/pulumi/resources/Resource;Lcom/pulumi/core/Output;Ljava/lang/Boolean;Ljava/util/List;Ljava/lang/String;Lcom/pulumi/resources/ProviderResource;Lcom/pulumi/resources/CustomTimeouts;Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/util/List;Ljava/lang/Boolean;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Lcom/pulumi/core/Output;Lcom/pulumi/resources/Resource;)V
 	public fun getAliases ()Ljava/util/List;
 	public fun getCustomTimeouts ()Ljava/util/Optional;

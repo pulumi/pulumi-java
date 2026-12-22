@@ -21,7 +21,7 @@ class ResourceOptionsTest {
         return Stream.of(
                 arguments(new TestResourceOptions(), new TestResourceOptions(), new TestResourceOptions(
                         null, null, Output.of(List.of()), null, null,
-                        null, null, null, null, null, null, null, null, null, null, null, null
+                        null, null, null, null, null, null, null, null, null, null, null, null, null
                 )),
                 arguments(                        new TestResourceOptions(
                                 null,
@@ -37,6 +37,7 @@ class ResourceOptionsTest {
                                 null,
                                 null,
                                 false,
+                                null,
                                 null,
                                 null,
                                 null,
@@ -59,6 +60,7 @@ class ResourceOptionsTest {
                                 "url",
                                 null,
                                 null,
+                                null,
                                 null
                         ),
                         new TestResourceOptions(
@@ -76,6 +78,7 @@ class ResourceOptionsTest {
                                 List.of(),
                                 true,
                                 "url",
+                                null,
                                 null,
                                 null,
                                 null
@@ -128,11 +131,12 @@ class ResourceOptionsTest {
                 @Nullable String pluginDownloadURL,
                 @Nullable List<String> hideDiffs,
                 @Nullable List<Resource> replaceWith,
-                @Nullable Output<?> replacementTrigger
+                @Nullable Output<?> replacementTrigger,
+                @Nullable Resource deletedWith
         ) {
             super(id, parent, dependsOn, protect, ignoreChanges,
                     version, provider, customTimeouts, resourceTransformations,
-                    aliases, urn, replaceOnChanges, retainOnDelete, pluginDownloadURL, hideDiffs, replaceWith, replacementTrigger);
+                    aliases, urn, replaceOnChanges, retainOnDelete, pluginDownloadURL, hideDiffs, replaceWith, replacementTrigger, deletedWith);
         }
     }
 

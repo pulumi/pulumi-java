@@ -73,30 +73,6 @@ public abstract class ResourceOptions {
             @Nullable String pluginDownloadURL,
             @Nullable List<String> hideDiffs,
             @Nullable List<Resource> replaceWith,
-            @Nullable Output<?> replacementTrigger
-    ) {
-        this(id, parent, dependsOn, protect, ignoreChanges, version, provider, customTimeouts,
-                resourceTransformations, aliases, urn, replaceOnChanges, retainOnDelete, pluginDownloadURL, hideDiffs,
-                replaceWith, replacementTrigger, null);
-    }
-
-    protected ResourceOptions(
-            @Nullable Output<String> id,
-            @Nullable Resource parent,
-            @Nullable Output<List<Resource>> dependsOn,
-            @Nullable Boolean protect,
-            @Nullable List<String> ignoreChanges,
-            @Nullable String version,
-            @Nullable ProviderResource provider,
-            @Nullable CustomTimeouts customTimeouts,
-            @Nullable List<ResourceTransformation> resourceTransformations,
-            @Nullable List<Output<Alias>> aliases,
-            @Nullable String urn,
-            @Nullable List<String> replaceOnChanges,
-            @Nullable Boolean retainOnDelete,
-            @Nullable String pluginDownloadURL,
-            @Nullable List<String> hideDiffs,
-            @Nullable List<Resource> replaceWith,
             @Nullable Output<?> replacementTrigger,
             @Nullable Resource deletedWith
     ) {
