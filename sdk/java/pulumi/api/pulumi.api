@@ -2762,6 +2762,7 @@ public class com/pulumi/resources/ComponentResource$ComponentResourceInternal : 
 public final class com/pulumi/resources/ComponentResourceOptions : com/pulumi/resources/ResourceOptions, com/pulumi/core/internal/Copyable {
 	public static final field Empty Lcom/pulumi/resources/ComponentResourceOptions;
 	public fun <init> (Lcom/pulumi/core/Output;Lcom/pulumi/resources/Resource;Lcom/pulumi/core/Output;Ljava/lang/Boolean;Ljava/util/List;Ljava/lang/String;Lcom/pulumi/resources/CustomTimeouts;Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/util/List;Ljava/lang/Boolean;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lcom/pulumi/core/Output;)V
+	public fun <init> (Lcom/pulumi/core/Output;Lcom/pulumi/resources/Resource;Lcom/pulumi/core/Output;Ljava/lang/Boolean;Ljava/util/List;Ljava/lang/String;Lcom/pulumi/resources/CustomTimeouts;Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/util/List;Ljava/lang/Boolean;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lcom/pulumi/core/Output;Lcom/pulumi/resources/Resource;)V
 	public static fun builder ()Lcom/pulumi/resources/ComponentResourceOptions$Builder;
 	public synthetic fun copy ()Lcom/pulumi/core/internal/Copyable;
 	public fun copy ()Lcom/pulumi/resources/ComponentResourceOptions;
@@ -2775,6 +2776,7 @@ public final class com/pulumi/resources/ComponentResourceOptions$Builder : com/p
 	public synthetic fun aliases ([Lcom/pulumi/core/Alias;)Lcom/pulumi/resources/ResourceOptions$Builder;
 	public fun build ()Lcom/pulumi/resources/ComponentResourceOptions;
 	public synthetic fun customTimeouts (Lcom/pulumi/resources/CustomTimeouts;)Lcom/pulumi/resources/ResourceOptions$Builder;
+	public synthetic fun deletedWith (Lcom/pulumi/resources/Resource;)Lcom/pulumi/resources/ResourceOptions$Builder;
 	public synthetic fun dependsOn (Lcom/pulumi/core/Output;)Lcom/pulumi/resources/ResourceOptions$Builder;
 	public synthetic fun dependsOn (Ljava/util/List;)Lcom/pulumi/resources/ResourceOptions$Builder;
 	public synthetic fun dependsOn ([Lcom/pulumi/resources/Resource;)Lcom/pulumi/resources/ResourceOptions$Builder;
@@ -2842,6 +2844,7 @@ public final class com/pulumi/resources/CustomResourceOptions$Builder : com/pulu
 	public synthetic fun customTimeouts (Lcom/pulumi/resources/CustomTimeouts;)Lcom/pulumi/resources/ResourceOptions$Builder;
 	public fun deleteBeforeReplace (Ljava/lang/Boolean;)Lcom/pulumi/resources/CustomResourceOptions$Builder;
 	public fun deleteBeforeReplace (Z)Lcom/pulumi/resources/CustomResourceOptions$Builder;
+	public synthetic fun deletedWith (Lcom/pulumi/resources/Resource;)Lcom/pulumi/resources/ResourceOptions$Builder;
 	public synthetic fun dependsOn (Lcom/pulumi/core/Output;)Lcom/pulumi/resources/ResourceOptions$Builder;
 	public synthetic fun dependsOn (Ljava/util/List;)Lcom/pulumi/resources/ResourceOptions$Builder;
 	public synthetic fun dependsOn ([Lcom/pulumi/resources/Resource;)Lcom/pulumi/resources/ResourceOptions$Builder;
@@ -2976,6 +2979,7 @@ public abstract class com/pulumi/resources/ResourceArgs : com/pulumi/resources/I
 public abstract class com/pulumi/resources/ResourceOptions {
 	protected field aliases Ljava/util/List;
 	protected field customTimeouts Lcom/pulumi/resources/CustomTimeouts;
+	protected field deletedWith Lcom/pulumi/resources/Resource;
 	protected field dependsOn Lcom/pulumi/core/Output;
 	protected field hideDiffs Ljava/util/List;
 	protected field id Lcom/pulumi/core/Output;
@@ -2993,8 +2997,10 @@ public abstract class com/pulumi/resources/ResourceOptions {
 	protected field version Ljava/lang/String;
 	protected fun <init> ()V
 	protected fun <init> (Lcom/pulumi/core/Output;Lcom/pulumi/resources/Resource;Lcom/pulumi/core/Output;Ljava/lang/Boolean;Ljava/util/List;Ljava/lang/String;Lcom/pulumi/resources/ProviderResource;Lcom/pulumi/resources/CustomTimeouts;Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/util/List;Ljava/lang/Boolean;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Lcom/pulumi/core/Output;)V
+	protected fun <init> (Lcom/pulumi/core/Output;Lcom/pulumi/resources/Resource;Lcom/pulumi/core/Output;Ljava/lang/Boolean;Ljava/util/List;Ljava/lang/String;Lcom/pulumi/resources/ProviderResource;Lcom/pulumi/resources/CustomTimeouts;Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/util/List;Ljava/lang/Boolean;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Lcom/pulumi/core/Output;Lcom/pulumi/resources/Resource;)V
 	public fun getAliases ()Ljava/util/List;
 	public fun getCustomTimeouts ()Ljava/util/Optional;
+	public fun getDeletedWith ()Ljava/util/Optional;
 	public fun getDependsOn ()Lcom/pulumi/core/Output;
 	public fun getHideDiffs ()Ljava/util/List;
 	public fun getId ()Ljava/util/Optional;
@@ -3023,6 +3029,7 @@ protected abstract class com/pulumi/resources/ResourceOptions$Builder {
 	public fun aliases ([Lcom/pulumi/core/Alias;)Lcom/pulumi/resources/ResourceOptions$Builder;
 	public final fun aliases ([Lcom/pulumi/core/Output;)Lcom/pulumi/resources/ResourceOptions$Builder;
 	public fun customTimeouts (Lcom/pulumi/resources/CustomTimeouts;)Lcom/pulumi/resources/ResourceOptions$Builder;
+	public fun deletedWith (Lcom/pulumi/resources/Resource;)Lcom/pulumi/resources/ResourceOptions$Builder;
 	public fun dependsOn (Lcom/pulumi/core/Output;)Lcom/pulumi/resources/ResourceOptions$Builder;
 	public fun dependsOn (Ljava/util/List;)Lcom/pulumi/resources/ResourceOptions$Builder;
 	public fun dependsOn ([Lcom/pulumi/resources/Resource;)Lcom/pulumi/resources/ResourceOptions$Builder;

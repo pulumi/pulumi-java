@@ -45,8 +45,33 @@ public final class ComponentResourceOptions extends ResourceOptions implements C
             @Nullable List<Resource> replaceWith,
             @Nullable Output<?> replacementTrigger
     ) {
+        this(id, parent, dependsOn, protect, ignoreChanges, version, customTimeouts, resourceTransformations, aliases,
+                urn, replaceOnChanges, retainOnDelete, pluginDownloadURL, hideDiffs, providers, replaceWith,
+                replacementTrigger, null);
+    }
+
+    public ComponentResourceOptions(
+            @Nullable Output<String> id,
+            @Nullable Resource parent,
+            @Nullable Output<List<Resource>> dependsOn,
+            @Nullable Boolean protect,
+            @Nullable List<String> ignoreChanges,
+            @Nullable String version,
+            @Nullable CustomTimeouts customTimeouts,
+            @Nullable List<ResourceTransformation> resourceTransformations,
+            @Nullable List<Output<Alias>> aliases,
+            @Nullable String urn,
+            @Nullable List<String> replaceOnChanges,
+            @Nullable Boolean retainOnDelete,
+            @Nullable String pluginDownloadURL,
+            @Nullable List<String> hideDiffs,
+            @Nullable List<ProviderResource> providers,
+            @Nullable List<Resource> replaceWith,
+            @Nullable Output<?> replacementTrigger,
+            @Nullable Resource deletedWith
+    ) {
         super(id, parent, dependsOn, protect, ignoreChanges, version, null /* use providers instead */, customTimeouts,
-                resourceTransformations, aliases, urn, replaceOnChanges, retainOnDelete, pluginDownloadURL, hideDiffs, replaceWith, replacementTrigger);
+                resourceTransformations, aliases, urn, replaceOnChanges, retainOnDelete, pluginDownloadURL, hideDiffs, replaceWith, replacementTrigger, deletedWith);
         this.providers = providers;
         Objects.requireNullState(this.provider, () -> "expected 'provider' to be null, use 'providers' instead");
     }
@@ -113,7 +138,8 @@ public final class ComponentResourceOptions extends ResourceOptions implements C
                 copyNullableList(this.hideDiffs),
                 copyNullableList(this.providers), // TODO: should we also invoke copy() on the items?
                 copyNullableList(this.replaceWith),
-                this.replacementTrigger
+                this.replacementTrigger,
+                this.deletedWith
         );
     }
 

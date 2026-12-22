@@ -1291,6 +1291,7 @@ func hasCustomResourceOptions(resource *pcl.Resource) bool {
 		resource.Options.ReplaceOnChanges != nil ||
 		resource.Options.ReplaceWith != nil ||
 		resource.Options.ReplacementTrigger != nil ||
+		resource.Options.DeletedWith != nil ||
 		resource.Options.Aliases != nil ||
 		resource.Options.AdditionalSecretOutputs != nil ||
 		resource.Options.CustomTimeouts != nil ||
@@ -1450,6 +1451,11 @@ func (g *generator) genCustomResourceOptions(w io.Writer, resource *pcl.Resource
 			} else {
 				g.Fgenf(w, ".replacementTrigger(Output.of(%v))", resource.Options.ReplacementTrigger)
 			}
+			g.genNewline(w)
+		}
+		if resource.Options.DeletedWith != nil {
+			g.genIndent(w)
+			g.Fgenf(w, ".deletedWith(%v)", resource.Options.DeletedWith)
 			g.genNewline(w)
 		}
 		if resource.Options.IgnoreChanges != nil {
