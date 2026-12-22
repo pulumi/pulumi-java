@@ -16,6 +16,10 @@ public final class OutputValue {
 
     /**
      * Returns the value of the output.
+     * <p>
+     * Strings, numbers and booleans are returned as a {@link String}. Objects are
+     * returned as a {@link java.util.Map} and arrays as a {@link java.util.List},
+     * in which numbers are {@link Double} and booleans are {@link Boolean}.
      *
      * @return the value
      */
