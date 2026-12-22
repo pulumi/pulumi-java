@@ -3173,7 +3173,6 @@ public class com/pulumi/serialization/internal/Converter {
 	public fun convertValue (Ljava/lang/String;Lcom/google/protobuf/Value;Lcom/pulumi/core/TypeShape;)Lcom/pulumi/core/internal/OutputData;
 	public fun convertValue (Ljava/lang/String;Lcom/google/protobuf/Value;Lcom/pulumi/core/TypeShape;Lcom/google/common/collect/ImmutableSet;)Lcom/pulumi/core/internal/OutputData;
 	public fun convertValue (Ljava/lang/String;Lcom/google/protobuf/Value;Ljava/lang/Class;)Lcom/pulumi/core/internal/OutputData;
-	public static fun extractSetterName (Ljava/lang/reflect/Method;)Ljava/lang/String;
 }
 
 public class com/pulumi/serialization/internal/Deserializer {

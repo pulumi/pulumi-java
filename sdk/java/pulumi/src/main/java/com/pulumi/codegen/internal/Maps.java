@@ -2,9 +2,10 @@ package com.pulumi.codegen.internal;
 
 import com.pulumi.core.TypeShape;
 import com.pulumi.core.annotations.CustomType;
-import com.pulumi.serialization.internal.Converter;
+import com.pulumi.core.internal.Optionals;
 
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -56,8 +57,16 @@ public class Maps {
             if (value == null) {
                 continue;
             }
-            result.put(Converter.extractSetterName(setter), value);
+            result.put(extractSetterName(setter), value);
         }
         return result;
+    }
+
+    private static String extractSetterName(Method method) {
+        var annotation = method.getAnnotation(CustomType.Setter.class);
+        return Optional.ofNullable(annotation)
+                .map(CustomType.Setter::value)
+                .flatMap(Optionals::ofBlank)
+                .orElseGet(method::getName);
     }
 }
