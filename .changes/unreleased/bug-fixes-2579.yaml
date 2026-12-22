@@ -1,0 +1,6 @@
+component: codegen
+kind: bug-fixes
+body: Fix generated programs calling entries, lookup or length on schema object values failing to compile
+time: 2026-12-21T17:18:20.148523641Z
+custom:
+    PR: "2579"

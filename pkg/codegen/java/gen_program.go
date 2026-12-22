@@ -221,7 +221,7 @@ func containsSplatExpression(nodes []pcl.Node) bool {
 func containsStringLengthCall(nodes []pcl.Node) bool {
 	found := false
 	inspectFunctionCall(nodes, func(call *model.FunctionCallExpression) {
-		if call.Name == "length" && len(call.Args) == 1 {
+		if call.Name == lengthBuiltin && len(call.Args) == 1 {
 			if model.StringType.AssignableFrom(model.ResolveOutputs(call.Args[0].Type())) {
 				found = true
 			}
@@ -1027,9 +1027,19 @@ func (g *generator) genPreamble(w io.Writer, nodes []pcl.Node) {
 			case *model.ListType, *model.TupleType:
 			default:
 				functionImports.Add("static com.pulumi.codegen.internal.Maps.entries")
+				if isSchemaObject(call.Args[0]) {
+					functionImports.Add("static com.pulumi.codegen.internal.Maps.toMap")
+				}
 			}
 		case "lookup":
 			functionImports.Add("static com.pulumi.codegen.internal.Maps.lookup")
+			if isSchemaObject(call.Args[0]) {
+				functionImports.Add("static com.pulumi.codegen.internal.Maps.toMap")
+			}
+		case lengthBuiltin:
+			if isSchemaObject(call.Args[0]) {
+				functionImports.Add("static com.pulumi.codegen.internal.Maps.toMap")
+			}
 		case "fileAsset":
 			functionImports.Add("com.pulumi.asset.FileAsset")
 		case "fileArchive":
