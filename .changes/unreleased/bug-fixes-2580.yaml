@@ -1,0 +1,6 @@
+component: sdk
+kind: bug-fixes
+body: Fix reading stack outputs that are objects or arrays in the Automation API
+time: 2026-12-21T23:47:20.249936-08:00
+custom:
+    PR: "2580"
