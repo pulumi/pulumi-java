@@ -1,0 +1,4 @@
+component: runtime
+kind: dependencies
+body: Update golang.org/x/net to v0.64.0
+time: 2026-12-24T04:22:56.955219092Z
