@@ -228,7 +228,6 @@ var expectedFailures = map[string]string{
 	"provider-replacement-trigger-component": "https://github.com/pulumi/pulumi-java/issues/2007",
 	"provider-depends-on-component":          "https://github.com/pulumi/pulumi-java/issues/2023",
 	"provider-ignore-changes-component":      "https://github.com/pulumi/pulumi-java/issues/2024",
-	"l2-primitive-ref-optional":              "compilation error: illegal start of expression in generated program",                                  //nolint:lll
 	"l2-provider-config-enum":                "enum-typed provider output not round-tripped as resource input (theEnum missing from state)",          //nolint:lll
 	"l2-resource-schema-secret":              "stack outputs from schema-secret properties are not marked secret (topLevelElided/topLevelNotElided)", //nolint:lll
 	"l3-deferred-outputs":                    "missing expected dependency simple",
