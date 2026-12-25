@@ -1040,6 +1040,12 @@ public final class WorkspaceStack implements AutoCloseable {
             args.add(tracing);
         }
 
+        var otelTraces = options.otelTraces();
+        if (otelTraces != null && !otelTraces.isBlank()) {
+            args.add("--otel-traces");
+            args.add(otelTraces);
+        }
+
         if (options.debug()) {
             args.add("--debug");
         }
