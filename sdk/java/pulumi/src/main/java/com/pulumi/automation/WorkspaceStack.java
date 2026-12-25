@@ -16,7 +16,6 @@ import java.util.logging.Logger;
 import javax.annotation.Nullable;
 
 import io.grpc.Server;
-import io.grpc.ServerBuilder;
 
 import com.google.gson.reflect.TypeToken;
 
@@ -951,7 +950,7 @@ public final class WorkspaceStack implements AutoCloseable {
             // maxRpcMessageSize raises the gRPC Max Message size from `4194304` (4mb) to
             // `419430400` (400mb)
             var maxRpcMessageSizeInBytes = 400 * 1024 * 1024;
-            server = ServerBuilder.forPort(0)
+            server = LocalPulumiCommand.loopbackServerBuilder()
                     .maxInboundMessageSize(maxRpcMessageSizeInBytes)
                     .addService(new LanguageRuntimeImpl(program, logger))
                     .build()

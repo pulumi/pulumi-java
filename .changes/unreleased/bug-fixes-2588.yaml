@@ -1,0 +1,6 @@
+component: sdk
+kind: bug-fixes
+body: Fix intermittent "No summary of changes for 'preview'" errors in the Automation API
+time: 2026-12-25T15:26:17.463341-08:00
+custom:
+    PR: "2588"
