@@ -834,6 +834,7 @@ public abstract class com/pulumi/automation/UpdateOptions {
 	public fun onEvent ()Ljava/util/function/Consumer;
 	public fun onStandardError ()Ljava/util/function/Consumer;
 	public fun onStandardOutput ()Ljava/util/function/Consumer;
+	public fun otelTraces ()Ljava/lang/String;
 	public fun parallel ()Ljava/lang/Integer;
 	public fun policyPackConfigs ()Ljava/util/List;
 	public fun policyPacks ()Ljava/util/List;
@@ -854,6 +855,7 @@ public abstract class com/pulumi/automation/UpdateOptions$Builder {
 	public fun onEvent (Ljava/util/function/Consumer;)Lcom/pulumi/automation/UpdateOptions$Builder;
 	public fun onStandardError (Ljava/util/function/Consumer;)Lcom/pulumi/automation/UpdateOptions$Builder;
 	public fun onStandardOutput (Ljava/util/function/Consumer;)Lcom/pulumi/automation/UpdateOptions$Builder;
+	public fun otelTraces (Ljava/lang/String;)Lcom/pulumi/automation/UpdateOptions$Builder;
 	public fun parallel (Ljava/lang/Integer;)Lcom/pulumi/automation/UpdateOptions$Builder;
 	public fun policyPackConfigs (Ljava/util/List;)Lcom/pulumi/automation/UpdateOptions$Builder;
 	public fun policyPacks (Ljava/util/List;)Lcom/pulumi/automation/UpdateOptions$Builder;
