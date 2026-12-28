@@ -37,6 +37,8 @@ public abstract class UpdateOptions {
     private final boolean logToStdErr;
     @Nullable
     private final String tracing;
+    @Nullable
+    private final String otelTraces;
     private final boolean debug;
     private final boolean json;
 
@@ -63,6 +65,7 @@ public abstract class UpdateOptions {
         logVerbosity = builder.logVerbosity;
         logToStdErr = builder.logToStdErr;
         tracing = builder.tracing;
+        otelTraces = builder.otelTraces;
         debug = builder.debug;
         json = builder.json;
     }
@@ -207,6 +210,18 @@ public abstract class UpdateOptions {
     }
 
     /**
+     * Export OpenTelemetry traces to the specified endpoint. Use file:// to write
+     * them to a local file as OTLP JSON, or grpc:// or https:// for a remote
+     * collector. Requires version 3.226.0 or later of the Pulumi CLI.
+     *
+     * @return the OpenTelemetry traces endpoint
+     */
+    @Nullable
+    public String otelTraces() {
+        return otelTraces;
+    }
+
+    /**
      * Print detailed debugging output during resource operations
      *
      * @return the debug setting
@@ -254,6 +269,8 @@ public abstract class UpdateOptions {
         private boolean logToStdErr;
         @Nullable
         private String tracing;
+        @Nullable
+        private String otelTraces;
         private boolean debug;
         private boolean json;
 
@@ -431,6 +448,20 @@ public abstract class UpdateOptions {
         @SuppressWarnings("unchecked")
         public B tracing(String tracing) {
             this.tracing = tracing;
+            return (B) this;
+        }
+
+        /**
+         * Export OpenTelemetry traces to the specified endpoint. Use file:// to write
+         * them to a local file as OTLP JSON, or grpc:// or https:// for a remote
+         * collector. Requires version 3.226.0 or later of the Pulumi CLI.
+         *
+         * @param otelTraces the OpenTelemetry traces endpoint
+         * @return the builder
+         */
+        @SuppressWarnings("unchecked")
+        public B otelTraces(String otelTraces) {
+            this.otelTraces = otelTraces;
             return (B) this;
         }
 

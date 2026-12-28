@@ -16,6 +16,7 @@ import com.pulumi.automation.UpdateState;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -760,6 +761,31 @@ public class LocalWorkspaceTest {
                     var refreshResult = stack.refresh(RefreshOptions.builder().previewOnly(true).build());
                     assertThat(refreshResult.summary().kind()).isEqualTo(UpdateKind.UPDATE);
                     assertThat(refreshResult.summary().result()).isEqualTo(UpdateState.SUCCEEDED);
+                } finally {
+                    stack.workspace().removeStack(stackName);
+                }
+            }
+        });
+    }
+
+    @Test
+    @Timeout(value = 1, unit = TimeUnit.MINUTES)
+    void testPreviewWritesOtelTraces(@EnvVars Map<String, String> envVars, @TempDir Path directory) {
+        assertDoesNotThrow(() -> {
+            var env = new HashMap<String, String>(envVars);
+            env.put("PULUMI_CONFIG_PASSPHRASE", "test");
+
+            Consumer<Context> program = ctx -> {
+            };
+
+            var stackName = randomStackName();
+            var projectName = "inline_java";
+            try (var stack = LocalWorkspace.createStack(projectName, stackName, program,
+                    LocalWorkspaceOptions.builder().environmentVariables(env).build())) {
+                try {
+                    var traces = directory.resolve("traces.json");
+                    stack.preview(PreviewOptions.builder().otelTraces("file://" + traces).build());
+                    assertThat(traces).content().contains("resourceSpans", "pulumi-plan");
                 } finally {
                     stack.workspace().removeStack(stackName);
                 }

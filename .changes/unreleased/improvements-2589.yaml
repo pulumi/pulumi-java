@@ -1,0 +1,6 @@
+component: sdk
+kind: improvements
+body: Add an option to export OpenTelemetry traces from Automation API operations
+time: 2026-12-25T15:26:24.300705-08:00
+custom:
+    PR: "2589"
