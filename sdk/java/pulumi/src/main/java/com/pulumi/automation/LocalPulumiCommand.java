@@ -9,6 +9,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.UncheckedIOException;
+import java.net.InetSocketAddress;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -32,6 +33,7 @@ import com.pulumi.core.internal.ContextAwareCompletableFuture;
 
 import io.grpc.Server;
 import io.grpc.ServerBuilder;
+import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
 
 /**
  * A {@link PulumiCommand} implementation that uses a locally installed Pulumi CLI.
@@ -158,12 +160,20 @@ public class LocalPulumiCommand implements PulumiCommand {
     }
 
     /**
+     * Returns a builder for a server the CLI reaches at 127.0.0.1. Binding to every interface instead would let another
+     * process bind the same port on 127.0.0.1 and receive the CLI's connection.
+     */
+    static ServerBuilder<?> loopbackServerBuilder() {
+        return NettyServerBuilder.forAddress(new InetSocketAddress("127.0.0.1", 0));
+    }
+
+    /**
      * Run the command with gRPC-based event logging.
      */
     private CommandResult runWithGrpcEventLog(List<String> args, CommandRunOptions options) throws AutomationException {
         var maxRpcMessageSize = 400 * 1024 * 1024; // 400MB
         var eventsServer = new EventsServer(options.onEngineEvent());
-        var server = ServerBuilder.forPort(0)
+        var server = loopbackServerBuilder()
                 .maxInboundMessageSize(maxRpcMessageSize)
                 .addService(eventsServer)
                 .build();
