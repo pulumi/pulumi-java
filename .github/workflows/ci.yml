@@ -101,7 +101,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@ac638b010cf58a27ee6c972d7336334ccaf61c96 # v4.4.1
         with:
-          gradle-version: 8.14.1
+          gradle-version: 8.14.9
       - name: Build Pulumi Java SDK
         run: |
           cd sdk/java && gradle assemble
@@ -119,7 +119,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@ac638b010cf58a27ee6c972d7336334ccaf61c96 # v4.4.1
         with:
-          gradle-version: 8.14.1
+          gradle-version: 8.14.9
       - name: Publish Pulumi Java SDK to Maven Local
         run: |
           cd sdk/java && gradle publishToMavenLocal
@@ -164,7 +164,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@ac638b010cf58a27ee6c972d7336334ccaf61c96 # v4.4.1
         with:
-          gradle-version: 8.14.1
+          gradle-version: 8.14.9
       - name: Build and test Pulumi Java SDK
         run: |
           cd sdk/java && gradle build testAll
@@ -258,7 +258,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@ac638b010cf58a27ee6c972d7336334ccaf61c96 # v4.4.1
         with:
-          gradle-version: 8.14.1
+          gradle-version: 8.14.9
       - name: Publish Pulumi Java SDK to Maven Local to enable codegen tests
         run: |
           cd sdk/java && gradle publishToMavenLocal
@@ -454,7 +454,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@ac638b010cf58a27ee6c972d7336334ccaf61c96 # v4.4.1
         with:
-          gradle-version: 8.14.1
+          gradle-version: 8.14.9
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
@@ -541,7 +541,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@ac638b010cf58a27ee6c972d7336334ccaf61c96 # v4.4.1
         with:
-          gradle-version: 8.14.1
+          gradle-version: 8.14.9
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
