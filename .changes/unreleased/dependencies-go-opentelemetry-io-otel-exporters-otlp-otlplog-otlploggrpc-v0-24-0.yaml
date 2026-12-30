@@ -1,0 +1,4 @@
+component: runtime
+kind: dependencies
+body: Update go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc to v0.24.0
+time: 2026-12-30T02:35:21.287518222Z
