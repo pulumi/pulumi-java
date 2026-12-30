@@ -19,6 +19,8 @@ import java.util.logging.Logger;
 
 import javax.annotation.Nullable;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonPrimitive;
 import com.google.gson.reflect.TypeToken;
 
 import com.pulumi.Context;
@@ -1061,23 +1063,32 @@ public final class LocalWorkspace extends Workspace {
         var maskedStdout = maskedResult.standardOutput().trim();
         var plaintextStdout = plaintextResult.standardOutput().trim();
 
-        var type = new TypeToken<Map<String, String>>() {
+        var type = new TypeToken<Map<String, JsonElement>>() {
         }.getType();
 
-        Map<String, String> maskedOutput = maskedStdout.isEmpty()
+        Map<String, JsonElement> maskedOutput = maskedStdout.isEmpty()
                 ? Collections.emptyMap()
                 : serializer.deserializeJson(maskedStdout, type);
 
-        Map<String, String> plaintextOutput = plaintextStdout.isEmpty()
+        Map<String, JsonElement> plaintextOutput = plaintextStdout.isEmpty()
                 ? Collections.emptyMap()
                 : serializer.deserializeJson(plaintextStdout, type);
 
+        var secretMask = new JsonPrimitive("[secret]");
         var output = new HashMap<String, OutputValue>();
         for (var entry : plaintextOutput.entrySet()) {
-            var isSecret = maskedOutput.get(entry.getKey()).equals("[secret]");
-            output.put(entry.getKey(), new OutputValue(entry.getValue(), isSecret));
+            var isSecret = secretMask.equals(maskedOutput.get(entry.getKey()));
+            output.put(entry.getKey(), new OutputValue(toOutputValue(entry.getValue()), isSecret));
         }
         return Collections.unmodifiableMap(output);
+    }
+
+    // Top-level numbers and booleans are returned as strings, which callers may depend on.
+    @Nullable
+    private Object toOutputValue(JsonElement json) {
+        return json.isJsonPrimitive()
+                ? json.getAsString()
+                : serializer.deserializeJson(json.toString(), Object.class);
     }
 
     /**

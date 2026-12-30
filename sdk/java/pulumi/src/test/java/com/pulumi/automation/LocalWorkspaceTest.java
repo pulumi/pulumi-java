@@ -3,6 +3,7 @@
 package com.pulumi.automation;
 
 import com.pulumi.Context;
+import com.pulumi.core.Output;
 import com.pulumi.resources.ComponentResource;
 import com.pulumi.resources.ComponentResourceOptions;
 import com.pulumi.automation.ConfigValue;
@@ -832,10 +833,15 @@ public class LocalWorkspaceTest {
                 ctx.export("exp_static", "foo");
                 ctx.export("exp_cfg", config.get("bar"));
                 ctx.export("exp_secret", config.getSecret("buzz"));
+                ctx.export("exp_number", Output.of(42));
+                ctx.export("exp_bool", Output.of(true));
+                ctx.export("exp_list", Output.of(List.of("a", "b")));
+                ctx.export("exp_object", Output.of(Map.of("ports", List.of(80, 443), "enabled", true)));
+                ctx.export("exp_secret_object", Output.ofSecret(Map.of("token", "hunter2")));
             };
 
             Consumer<Map<String, OutputValue>> assertOutputs = outputs -> {
-                assertThat(outputs).hasSize(3);
+                assertThat(outputs).hasSize(8);
 
                 var expStaticValue = outputs.get("exp_static");
                 assertThat(expStaticValue.value()).isEqualTo("foo");
@@ -848,6 +854,19 @@ public class LocalWorkspaceTest {
                 var expSecretValue = outputs.get("exp_secret");
                 assertThat(expSecretValue.value()).isEqualTo("secret");
                 assertThat(expSecretValue.isSecret()).isTrue();
+
+                assertThat(outputs.get("exp_number").value()).isEqualTo("42");
+                assertThat(outputs.get("exp_bool").value()).isEqualTo("true");
+                assertThat(outputs.get("exp_list").value()).isEqualTo(List.of("a", "b"));
+
+                var expObjectValue = outputs.get("exp_object");
+                assertThat(expObjectValue.value())
+                        .isEqualTo(Map.of("ports", List.of(80.0, 443.0), "enabled", true));
+                assertThat(expObjectValue.isSecret()).isFalse();
+
+                var expSecretObjectValue = outputs.get("exp_secret_object");
+                assertThat(expSecretObjectValue.value()).isEqualTo(Map.of("token", "hunter2"));
+                assertThat(expSecretObjectValue.isSecret()).isTrue();
             };
 
             var stackName = randomStackName();
