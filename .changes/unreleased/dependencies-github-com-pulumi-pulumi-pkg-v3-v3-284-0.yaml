@@ -1,0 +1,4 @@
+component: runtime
+kind: dependencies
+body: Update github.com/pulumi/pulumi/pkg/v3 to v3.284.0
+time: 2027-01-02T14:40:22.315625899Z
